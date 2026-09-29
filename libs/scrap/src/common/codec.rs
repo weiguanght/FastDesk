@@ -310,6 +310,13 @@ impl Encoder {
             }
             PreferCodec::Auto => auto_codec,
         };
+        // Prefer VideoToolbox H.264 on macOS when it is available and every
+        // connected peer can decode it. This avoids selecting H.265 solely
+        // from the generic codec preference when lower encode latency matters.
+        #[cfg(target_os = "macos")]
+        if h264_useable {
+            *format = CodecFormat::H264;
+        }
         if decodings.len() > 0 {
             log::info!(
                 "usable: vp8={vp8_useable}, av1={av1_useable}, h264={h264_useable}, h265={h265_useable}",

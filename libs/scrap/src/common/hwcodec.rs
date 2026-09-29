@@ -77,7 +77,14 @@ impl EncoderApi for HwRamEncoder {
                     pixfmt: DEFAULT_PIXFMT,
                     align: HW_STRIDE_ALIGN as _,
                     kbs: bitrate as i32,
-                    fps: DEFAULT_FPS,
+                    // The macOS capture/stream path can deliver up to 60 fps.
+                    // Keep VideoToolbox's session rate aligned with the
+                    // negotiated stream instead of advertising 30 fps.
+                    fps: if cfg!(target_os = "macos") {
+                        60
+                    } else {
+                        DEFAULT_FPS
+                    },
                     gop,
                     quality: DEFAULT_HW_QUALITY,
                     rc,
@@ -218,6 +225,13 @@ impl HwRamEncoder {
                 if let Some(v) = best.h264 {
                     info = Some(v);
                 }
+                // Some FFmpeg builds do not report VideoToolbox H.264 in
+                // their cached encoder list. Probe the exact encoder before
+                // declaring H.264 unavailable on macOS.
+                #[cfg(target_os = "macos")]
+                if info.is_none() {
+                    info = macos_h264_encoder().clone();
+                }
             }
             CodecFormat::H265 => {
                 if let Some(v) = best.h265 {
@@ -302,6 +316,73 @@ impl HwRamEncoder {
         }
         bitrate
     }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_h264_encoder() -> &'static Option<CodecInfo> {
+    static H264: std::sync::OnceLock<Option<CodecInfo>> = std::sync::OnceLock::new();
+    H264.get_or_init(|| {
+        let name = "h264_videotoolbox";
+        let config = HwRamEncoderConfig {
+            name: name.to_owned(),
+            mc_name: None,
+            width: 3840,
+            height: 2160,
+            quality: 40.0,
+            keyframe_interval: None,
+        };
+        let bitrate = HwRamEncoder::check_bitrate_range(
+            &config,
+            HwRamEncoder::bitrate(name, config.width, config.height, config.quality),
+        );
+        let ctx = EncodeContext {
+            name: name.to_owned(),
+            mc_name: None,
+            width: config.width as _,
+            height: config.height as _,
+            pixfmt: DEFAULT_PIXFMT,
+            align: HW_STRIDE_ALIGN as _,
+            kbs: bitrate as _,
+            fps: 60,
+            gop: DEFAULT_GOP,
+            quality: DEFAULT_HW_QUALITY,
+            rc: RC_CBR,
+            q: -1,
+            thread_count: 4,
+        };
+        let Ok((_, _, len)) =
+            ffmpeg_linesize_offset_length(ctx.pixfmt, config.width, config.height, HW_STRIDE_ALIGN)
+        else {
+            log::warn!("H.264 VideoToolbox probe: could not allocate NV12 layout");
+            return None;
+        };
+        let Ok(mut encoder) = Encoder::new(ctx) else {
+            log::warn!("H.264 VideoToolbox probe: encoder initialization failed");
+            return None;
+        };
+        let frame = vec![0u8; len as usize];
+        for attempt in 0..3 {
+            match encoder.encode(&frame, attempt * 17) {
+                Ok(frames) if !frames.is_empty() => {
+                    log::info!("H.264 VideoToolbox probe passed at 4K/60, kbs={bitrate}");
+                    return Some(CodecInfo {
+                        name: name.to_owned(),
+                        mc_name: None,
+                        format: DataFormat::H264,
+                        priority: 0,
+                        hwdevice: hwcodec::ffmpeg::AVHWDeviceType::AV_HWDEVICE_TYPE_NONE,
+                    });
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    log::warn!("H.264 VideoToolbox probe encode failed: {err}");
+                    return None;
+                }
+            }
+        }
+        log::warn!("H.264 VideoToolbox probe returned no frames");
+        None
+    })
 }
 
 pub struct HwRamDecoder {
@@ -630,7 +711,20 @@ impl HwCodecConfig {
         }
         #[cfg(target_os = "ios")]
         {
-            HwCodecConfig::default()
+            // Discover iOS VideoToolbox decoders locally. Returning an empty
+            // config makes `HwRamDecoder::try_get` silently select software
+            // FFmpeg decoders for H.264/H.265.
+            let mut config = CONFIG.lock().unwrap();
+            config
+                .get_or_insert_with(|| {
+                    let ram_decode = Decoder::available_decoders();
+                    log::info!("iOS available hardware decoders: {ram_decode:?}");
+                    HwCodecConfig {
+                        ram_decode,
+                        ..Default::default()
+                    }
+                })
+                .clone()
         }
     }
 
