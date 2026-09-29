@@ -1910,6 +1910,10 @@ class VirtualMouseMode with ChangeNotifier {
 
 class ImageModel with ChangeNotifier {
   ui.Image? _image;
+  int _probeSinceUs = 0;
+  int _probeFrames = 0;
+  int _probeDecodeUs = 0;
+  int _probeUpdateUs = 0;
 
   ui.Image? get image => _image;
 
@@ -1972,6 +1976,7 @@ class ImageModel with ChangeNotifier {
   decodeAndUpdate(int display, Uint8List rgba) async {
     final pid = parent.target?.id;
     final rect = parent.target?.ffiModel.pi.getDisplayRect(display);
+    final decodeStartUs = DateTime.now().microsecondsSinceEpoch;
     final image = await img.decodeImageFromPixels(
       rgba,
       rect?.width.toInt() ?? 0,
@@ -1984,7 +1989,25 @@ class ImageModel with ChangeNotifier {
       image?.dispose();
       return;
     }
+    final updateStartUs = DateTime.now().microsecondsSinceEpoch;
     await update(image);
+    if (isIOS) {
+      final nowUs = DateTime.now().microsecondsSinceEpoch;
+      _probeSinceUs = _probeSinceUs == 0 ? nowUs : _probeSinceUs;
+      _probeFrames++;
+      _probeDecodeUs += updateStartUs - decodeStartUs;
+      _probeUpdateUs += nowUs - updateStartUs;
+      if (nowUs - _probeSinceUs >= 1000000) {
+        debugPrint('video_probe_flutter display=$display frames=$_probeFrames '
+            'decode_image_avg_us=${_probeDecodeUs ~/ _probeFrames} '
+            'model_update_avg_us=${_probeUpdateUs ~/ _probeFrames} '
+            'window_ms=${(nowUs - _probeSinceUs) ~/ 1000}');
+        _probeSinceUs = nowUs;
+        _probeFrames = 0;
+        _probeDecodeUs = 0;
+        _probeUpdateUs = 0;
+      }
+    }
   }
 
   Future<void> update(ui.Image? image,

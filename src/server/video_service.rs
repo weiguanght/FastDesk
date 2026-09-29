@@ -121,6 +121,9 @@ type FrameFetchedNotifierSender = UnboundedSender<(i32, Option<Instant>)>;
 type FrameFetchedNotifierReceiver = Arc<TokioMutex<UnboundedReceiver<(i32, Option<Instant>)>>>;
 
 lazy_static::lazy_static! {
+    #[cfg(target_os = "macos")]
+    static ref VIDEO_ENCODE_TIMING: Mutex<(Instant, u64, u128, u128)> =
+        Mutex::new((Instant::now(), 0, 0, 0));
     static ref FRAME_FETCHED_NOTIFIERS: Mutex<HashMap<usize, (FrameFetchedNotifierSender, FrameFetchedNotifierReceiver)>> = Mutex::new(HashMap::default());
 
     // display_idx -> set of conn id.
@@ -732,6 +735,18 @@ fn run(vs: VideoService) -> ResultType<()> {
     let capture_width = c.width;
     let capture_height = c.height;
     let (mut second_instant, mut send_counter) = (Instant::now(), 0);
+    #[cfg(target_os = "macos")]
+    let mut probe_at = Instant::now();
+    #[cfg(target_os = "macos")]
+    let (
+        mut probe_frames,
+        mut probe_capture_us,
+        mut probe_process_us,
+        mut probe_wait_us,
+        mut probe_empty,
+    ) = (0u64, 0u128, 0u128, 0u128, 0u64);
+    #[cfg(target_os = "macos")]
+    let (mut probe_convert_us, mut probe_encode_send_us) = (0u128, 0u128);
 
     while sp.ok() {
         #[cfg(windows)]
@@ -798,10 +813,16 @@ fn run(vs: VideoService) -> ResultType<()> {
 
         let time = now - start;
         let ms = (time.as_secs() * 1000 + time.subsec_millis() as u64) as i64;
+        #[cfg(target_os = "macos")]
+        let capture_started = Instant::now();
         let res = match c.frame(spf) {
             Ok(frame) => {
+                #[cfg(target_os = "macos")]
+                let capture_us = capture_started.elapsed().as_micros();
                 repeat_encode_counter = 0;
                 if frame.valid() {
+                    #[cfg(target_os = "macos")]
+                    let process_started = Instant::now();
                     let screenshot_key = (vs.source, display_idx);
                     let screenshot = SCREENSHOTS.lock().unwrap().remove(&screenshot_key);
                     if let Some(mut screenshot) = screenshot {
@@ -850,6 +871,8 @@ fn run(vs: VideoService) -> ResultType<()> {
                     }
 
                     let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
+                    #[cfg(target_os = "macos")]
+                    let converted_at = Instant::now();
                     let send_conn_ids = handle_one_frame(
                         display_idx,
                         &sp,
@@ -868,6 +891,15 @@ fn run(vs: VideoService) -> ResultType<()> {
                     }
                     frame_controller.set_send(now, send_conn_ids);
                     send_counter += 1;
+                    #[cfg(target_os = "macos")]
+                    {
+                        probe_frames += 1;
+                        probe_capture_us += capture_us;
+                        probe_process_us += process_started.elapsed().as_micros();
+                        probe_convert_us +=
+                            converted_at.duration_since(process_started).as_micros();
+                        probe_encode_send_us += converted_at.elapsed().as_micros();
+                    }
                 }
                 #[cfg(windows)]
                 {
@@ -879,7 +911,13 @@ fn run(vs: VideoService) -> ResultType<()> {
                 }
                 Ok(())
             }
-            Err(err) => Err(err),
+            Err(err) => {
+                #[cfg(target_os = "macos")]
+                if err.kind() == WouldBlock {
+                    probe_empty += 1;
+                }
+                Err(err)
+            }
         };
 
         match res {
@@ -998,6 +1036,33 @@ fn run(vs: VideoService) -> ResultType<()> {
             // break if all connections have received current frame
             if fetched_conn_ids.len() >= frame_controller.send_conn_ids.len() {
                 break;
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            probe_wait_us += wait_begin.elapsed().as_micros();
+            if probe_at.elapsed().as_secs() >= 1 {
+                log::info!(
+                    "video_probe_server display={} frames={} capture_avg_us={} process_avg_us={} convert_avg_us={} encode_send_avg_us={} wait_avg_us={} no_new_frame={} window_ms={} spf_ms={}",
+                    display_idx,
+                    probe_frames,
+                    probe_capture_us / probe_frames.max(1) as u128,
+                    probe_process_us / probe_frames.max(1) as u128,
+                    probe_convert_us / probe_frames.max(1) as u128,
+                    probe_encode_send_us / probe_frames.max(1) as u128,
+                    probe_wait_us / (probe_frames + probe_empty).max(1) as u128,
+                    probe_empty,
+                    probe_at.elapsed().as_millis(),
+                    spf.as_millis(),
+                );
+                probe_frames = 0;
+                probe_capture_us = 0;
+                probe_process_us = 0;
+                probe_convert_us = 0;
+                probe_encode_send_us = 0;
+                probe_wait_us = 0;
+                probe_empty = 0;
+                probe_at = Instant::now();
             }
         }
         DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);
@@ -1273,7 +1338,12 @@ fn handle_one_frame(
     let mut send_conn_ids: HashSet<i32> = Default::default();
     let first = *first_frame;
     *first_frame = false;
-    match encoder.encode_to_message(frame, ms) {
+    #[cfg(target_os = "macos")]
+    let encode_started = Instant::now();
+    let encoded = encoder.encode_to_message(frame, ms);
+    #[cfg(target_os = "macos")]
+    let encode_us = encode_started.elapsed().as_micros();
+    match encoded {
         Ok(mut vf) => {
             *encode_fail_counter = 0;
             vf.display = display as _;
@@ -1284,7 +1354,25 @@ fn handle_one_frame(
                 .unwrap()
                 .as_mut()
                 .map(|r| r.write_message(&msg, width, height));
+            #[cfg(target_os = "macos")]
+            let enqueue_started = Instant::now();
             send_conn_ids = sp.send_video_frame(msg);
+            #[cfg(target_os = "macos")]
+            {
+                let mut timing = VIDEO_ENCODE_TIMING.lock().unwrap();
+                timing.1 += 1;
+                timing.2 += encode_us;
+                timing.3 += enqueue_started.elapsed().as_micros();
+                if timing.0.elapsed().as_secs() >= 1 {
+                    log::info!(
+                        "video_probe_encode frames={} encode_avg_us={} enqueue_avg_us={}",
+                        timing.1,
+                        timing.2 / timing.1.max(1) as u128,
+                        timing.3 / timing.1.max(1) as u128
+                    );
+                    *timing = (Instant::now(), 0, 0, 0);
+                }
+            }
         }
         Err(e) => {
             *encode_fail_counter += 1;

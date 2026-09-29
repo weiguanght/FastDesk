@@ -4025,6 +4025,10 @@ pub fn start_video_thread<F, T>(
         let mut count = 0;
         let mut duration = std::time::Duration::ZERO;
         let mut skip_beginning = 0;
+        #[cfg(target_os = "ios")]
+        let mut probe_at = std::time::Instant::now();
+        #[cfg(target_os = "ios")]
+        let (mut probe_frames, mut probe_decode_us, mut probe_ui_us) = (0u64, 0u128, 0u128);
         loop {
             if let Ok(data) = video_receiver.recv() {
                 match data {
@@ -4068,12 +4072,37 @@ pub fn start_video_thread<F, T>(
                             let format_changed = handler.decoder.format() != format;
                             match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
                                 Ok(true) => {
+                                    #[cfg(target_os = "ios")]
+                                    let decoded_at = std::time::Instant::now();
                                     video_callback(
                                         display,
                                         &mut handler.rgb,
                                         handler.texture.texture,
                                         pixelbuffer,
                                     );
+                                    #[cfg(target_os = "ios")]
+                                    {
+                                        probe_frames += 1;
+                                        probe_decode_us +=
+                                            decoded_at.duration_since(start).as_micros();
+                                        probe_ui_us += decoded_at.elapsed().as_micros();
+                                        if probe_at.elapsed().as_secs() >= 1 {
+                                            log::info!(
+                                                "video_probe_client display={} codec={:?} frames={} decode_avg_us={} ui_handoff_avg_us={} queue={} window_ms={}",
+                                                display,
+                                                format,
+                                                probe_frames,
+                                                probe_decode_us / probe_frames as u128,
+                                                probe_ui_us / probe_frames as u128,
+                                                video_queue.read().unwrap().len(),
+                                                probe_at.elapsed().as_millis(),
+                                            );
+                                            probe_frames = 0;
+                                            probe_decode_us = 0;
+                                            probe_ui_us = 0;
+                                            probe_at = std::time::Instant::now();
+                                        }
+                                    }
 
                                     // chroma
                                     if tmp_chroma.is_some() && last_chroma != tmp_chroma {
