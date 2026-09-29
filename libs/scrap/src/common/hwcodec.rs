@@ -212,12 +212,29 @@ impl EncoderApi for HwRamEncoder {
     }
 
     fn disable(&self) {
+        #[cfg(target_os = "macos")]
+        if self.config.name == "h264_videotoolbox" {
+            MACOS_H264_DISABLED.store(true, std::sync::atomic::Ordering::Relaxed);
+            log::warn!("H.264 VideoToolbox disabled after runtime encoding failure");
+            crate::codec::Encoder::update(crate::codec::EncodingUpdate::Check);
+            return;
+        }
         HwCodecConfig::clear(false, true);
     }
 }
 
+#[cfg(target_os = "macos")]
+static MACOS_H264_DISABLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 impl HwRamEncoder {
     pub fn try_get(format: CodecFormat) -> Option<CodecInfo> {
+        #[cfg(target_os = "macos")]
+        if format == CodecFormat::H264
+            && MACOS_H264_DISABLED.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return None;
+        }
         let mut info = None;
         let best = CodecInfo::prioritized(HwCodecConfig::get().ram_encode);
         match format {

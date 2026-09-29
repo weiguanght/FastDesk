@@ -725,6 +725,8 @@ fn run(vs: VideoService) -> ResultType<()> {
     let mut mid_data = Vec::new();
     let mut repeat_encode_counter = 0;
     let repeat_encode_max = 10;
+    #[cfg(all(target_os = "macos", feature = "hwcodec"))]
+    let mut last_fresh_frame_sent = false;
     let mut encode_fail_counter = 0;
     let mut first_frame = true;
     let capture_width = c.width;
@@ -860,6 +862,10 @@ fn run(vs: VideoService) -> ResultType<()> {
                         capture_width,
                         capture_height,
                     )?;
+                    #[cfg(all(target_os = "macos", feature = "hwcodec"))]
+                    {
+                        last_fresh_frame_sent = !send_conn_ids.is_empty();
+                    }
                     frame_controller.set_send(now, send_conn_ids);
                     send_counter += 1;
                 }
@@ -908,7 +914,16 @@ fn run(vs: VideoService) -> ResultType<()> {
                         }
                     }
                 }
-                if !encoder.latency_free() && yuv.len() > 0 {
+                // VideoToolbox H.264 returns its packet synchronously. Re-encoding
+                // the previous 4K image on capture WouldBlock consumes an encode
+                // slot and delays the next changed frame. Preserve the repeat path
+                // until a fresh H.264 frame has actually been sent.
+                #[cfg(all(target_os = "macos", feature = "hwcodec"))]
+                let skip_stale_h264 = last_fresh_frame_sent
+                    && matches!(&encoder_cfg, EncoderCfg::HWRAM(hw) if hw.name == "h264_videotoolbox");
+                #[cfg(not(all(target_os = "macos", feature = "hwcodec")))]
+                let skip_stale_h264 = false;
+                if !skip_stale_h264 && !encoder.latency_free() && yuv.len() > 0 {
                     // yun.len() > 0 means the frame is not texture.
                     if repeat_encode_counter < repeat_encode_max {
                         repeat_encode_counter += 1;
