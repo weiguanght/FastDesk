@@ -69,7 +69,10 @@ impl Default for Config {
             cursor: false,
             letterbox: true,
             throttle: 0.0,
-            queue_length: 3,
+            // The consumer always takes the newest complete frame. A deeper
+            // CGDisplayStream queue only retains older frames while the video
+            // encoder is busy, adding capture-to-display latency on macOS.
+            queue_length: 1,
         }
     }
 }

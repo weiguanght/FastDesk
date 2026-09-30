@@ -864,8 +864,15 @@ pub fn enable_hwcodec_option() -> bool {
             &Config::get_option(OPTION_ENABLE_HWCODEC),
         );
     }
-    false
+    // iOS has no hardware-codec preference UI; allow VideoToolbox discovery.
+    true
 }
+#[cfg(all(test, target_os = "ios", feature = "hwcodec"))]
+#[test]
+fn ios_enables_hardware_codec_without_a_preference() {
+    assert!(enable_hwcodec_option());
+}
+
 #[cfg(feature = "vram")]
 pub fn enable_vram_option(encode: bool) -> bool {
     use base::config::keys::OPTION_ENABLE_HWCODEC;

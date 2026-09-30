@@ -4,8 +4,8 @@ use super::ffi::*;
 
 pub struct Frame {
     surface: IOSurfaceRef,
-    inner: &'static [u8],
-    bgra: Vec<u8>,
+    // Valid only while this Frame owns the locked IOSurface.
+    bgra: &'static [u8],
     bgra_stride: usize,
 }
 
@@ -16,38 +16,25 @@ impl Frame {
 
         IOSurfaceLock(surface, SURFACE_LOCK_READ_ONLY, ptr::null_mut());
 
-        let inner = slice::from_raw_parts(
-            IOSurfaceGetBaseAddress(surface) as *const u8,
-            IOSurfaceGetAllocSize(surface),
-        );
-
         Frame {
             surface,
-            inner,
-            bgra: Vec::new(),
+            bgra: &[],
             bgra_stride: 0,
         }
-    }
-
-    #[inline]
-    pub fn inner(&self) -> &[u8] {
-        self.inner
     }
 
     pub fn stride(&self) -> usize {
         self.bgra_stride
     }
 
-    pub fn surface_to_bgra<'a>(&'a mut self, h: usize) {
+    pub fn surface_to_bgra(&mut self, h: usize) {
         unsafe {
             let plane0 = IOSurfaceGetBaseAddressOfPlane(self.surface, 0);
             self.bgra_stride = IOSurfaceGetBytesPerRowOfPlane(self.surface, 0);
-            self.bgra.resize(self.bgra_stride * h, 0);
-            std::ptr::copy_nonoverlapping(
-                plane0 as _,
-                self.bgra.as_mut_ptr(),
-                self.bgra_stride * h,
-            );
+            // CGDisplayStream was configured for packed BGRA. Keep the IOSurface
+            // locked until Frame::drop; the YUV conversion consumes this slice
+            // synchronously before the PixelBuffer is released.
+            self.bgra = slice::from_raw_parts(plane0 as *const u8, self.bgra_stride * h);
         }
     }
 }

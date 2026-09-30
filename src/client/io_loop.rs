@@ -1417,6 +1417,13 @@ impl<T: InvokeUiSession> Remote<T> {
         if limited_fps > custom_fps {
             limited_fps = custom_fps;
         }
+        // On a direct iOS session, decode FPS also includes UI handoff time.
+        // Using a transient dip as a hard ceiling feeds a server-side FPS dip
+        // back into the next request, even when the video queue is empty.
+        // Use sustained queue occupancy as the backpressure signal instead.
+        if cfg!(target_os = "ios") && direct {
+            limited_fps = custom_fps;
+        }
         let last_auto_fps = self.handler.lc.read().unwrap().last_auto_fps.clone();
         let displays = self.video_threads.keys().cloned().collect::<Vec<_>>();
         let mut fps_trending = |display: usize| {
@@ -1428,7 +1435,10 @@ impl<T: InvokeUiSession> Remote<T> {
             if ctl.inactive_counter > inactive_threshold {
                 return None;
             }
-            if len > 1 && last_auto_fps > limited_fps || len > std::cmp::max(1, decode_fps / 2) {
+            if (cfg!(target_os = "ios") && direct && len > 1)
+                || (len > 1 && last_auto_fps > limited_fps)
+                || len > std::cmp::max(1, decode_fps / 2)
+            {
                 ctl.idle_counter = 0;
                 return Some(false);
             }
@@ -1449,7 +1459,14 @@ impl<T: InvokeUiSession> Remote<T> {
         if last_auto_fps.is_none() || should_decrease || should_increase {
             // limited_fps to ensure decoding is faster than encoding
             let mut auto_fps = limited_fps;
-            if should_decrease && limited_fps < max_queue_len {
+            if cfg!(target_os = "ios") && direct {
+                let previous = last_auto_fps.unwrap_or(custom_fps as _);
+                if should_decrease {
+                    auto_fps = (previous * 3 / 4).max(10);
+                } else if should_increase {
+                    auto_fps = (previous + 5).min(custom_fps as _);
+                }
+            } else if should_decrease && limited_fps < max_queue_len {
                 auto_fps = limited_fps / 2;
             }
             if auto_fps < 1 {

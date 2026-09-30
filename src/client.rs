@@ -3409,15 +3409,19 @@ impl LoginConfigHandler {
                 quality
             };
             msg.custom_image_quality = quality << 8;
-            #[cfg(feature = "flutter")]
-            if let Some(custom_fps) = self.options.get("custom-fps") {
-                let mut custom_fps = custom_fps.parse().unwrap_or(30);
-                if !allow_more && custom_fps > 30 {
-                    custom_fps = 30;
-                }
-                msg.custom_fps = custom_fps;
-                *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
+        }
+        // FPS is independent of image quality. Previously a saved 60 FPS was
+        // silently omitted whenever the peer was using Best/Balanced rather
+        // than Custom quality.
+        #[cfg(feature = "flutter")]
+        if let Some(custom_fps) = self.options.get("custom-fps") {
+            let allow_more = !crate::using_public_server() || self.direct == Some(true);
+            let mut custom_fps = custom_fps.parse().unwrap_or(30);
+            if !allow_more && custom_fps > 30 {
+                custom_fps = 30;
             }
+            msg.custom_fps = custom_fps;
+            *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
         }
         let view_only = self.get_toggle_option("view-only");
         if view_only {
@@ -5592,6 +5596,25 @@ async fn udp_nat_connect(
             anyhow!(err)
         })?;
     Ok((res.1, Some(res.0), typ))
+}
+
+#[cfg(all(test, feature = "flutter"))]
+mod saved_fps_tests {
+    use super::LoginConfigHandler;
+
+    #[test]
+    fn preset_image_quality_keeps_saved_fps() {
+        for quality in ["best", "balanced"] {
+            let mut config = LoginConfigHandler {
+                image_quality: quality.to_owned(),
+                direct: Some(true),
+                ..Default::default()
+            };
+            config.options.insert("custom-fps".to_owned(), "60".to_owned());
+            let options = config.get_option_message(true).unwrap();
+            assert_eq!(options.custom_fps, 60, "quality={quality}");
+        }
+    }
 }
 
 #[cfg(test)]

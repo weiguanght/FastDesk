@@ -456,8 +456,29 @@ impl HwRamDecoder {
         };
         match Decoder::new(ctx) {
             Ok(decoder) => Ok(HwRamDecoder { decoder, info }),
-            Err(_) => {
+            Err(e) => {
+                log::warn!("failed to create preferred {format:?} decoder {info:?}: {e:?}");
                 HwCodecConfig::clear(false, false);
+                #[cfg(target_os = "ios")]
+                {
+                    let soft = CodecInfo::soft();
+                    let fallback = match format {
+                        CodecFormat::H264 => soft.h264,
+                        CodecFormat::H265 => soft.h265,
+                        _ => None,
+                    };
+                    if let Some(info) = fallback {
+                        let ctx = DecodeContext {
+                            name: info.name.clone(),
+                            device_type: info.hwdevice.clone(),
+                            thread_count: codec_thread_num(16) as _,
+                        };
+                        if let Ok(decoder) = Decoder::new(ctx) {
+                            log::warn!("falling back to software {format:?} decoder");
+                            return Ok(HwRamDecoder { decoder, info });
+                        }
+                    }
+                }
                 Err(anyhow!(format!("Failed to create decoder")))
             }
         }
