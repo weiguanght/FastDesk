@@ -84,6 +84,12 @@ message LoginRequest {
   string my_platform = 13;
   bytes hwid = 14;
   string avatar = 17;
+  PairedIpv6 paired_ipv6 = 18;
+}
+
+message PairedIpv6 {
+  bytes secret = 1;
+  bool enroll = 2;
 }
 
 message Terminal {
@@ -867,6 +873,7 @@ message Misc {
     // is rebuilt, and held again, the next time it is shown, before any connection names it
     // by id again, so the shape just selected is always there to give.
     uint64 request_cursor_data = 39;
+    string paired_ipv6_info = 40;
   }
 }
 

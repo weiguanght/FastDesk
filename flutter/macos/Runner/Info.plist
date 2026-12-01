@@ -43,6 +43,12 @@
 	<string>MainMenu</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Record the sound from microphone for the purpose of the remote desktop.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Let your iPhone discover and pair with this Mac for IPv6 remote access.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_rustdesk-pair._tcp</string>
+	</array>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
     <key>LSUIElement</key>

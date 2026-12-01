@@ -345,6 +345,8 @@ pub enum Data {
     ChatMessage {
         text: String,
     },
+    #[cfg(target_os = "macos")]
+    PairedIpv6Request(i32),
     SwitchPermission {
         name: String,
         enabled: bool,
@@ -933,6 +935,12 @@ async fn handle(data: Data, stream: &mut Connection) {
         }
         Data::Config((name, value)) => match value {
             None => {
+                #[cfg(target_os = "macos")]
+                if name == crate::paired_ipv6::server::REVOKE_REQUEST {
+                    let result = crate::paired_ipv6::server::revoke_devices();
+                    allow_err!(stream.send(&Data::Config((name, Some(result)))).await);
+                    return;
+                }
                 let value;
                 if name == "id" {
                     value = Some(Config::get_id());

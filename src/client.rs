@@ -94,6 +94,8 @@ pub use super::lang::*;
 
 #[cfg(not(target_os = "linux"))]
 mod audio_playback;
+#[cfg(all(target_os = "android", feature = "android-low-latency"))]
+mod android_audio_output;
 #[cfg(target_os = "windows")]
 mod audio_playback_recovery;
 #[cfg(all(test, not(target_os = "linux")))]
@@ -423,6 +425,10 @@ impl Client {
     )> {
         if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {
             bail!("Incoming only mode");
+        }
+        #[cfg(target_os = "ios")]
+        if let Some(connection) = crate::paired_ipv6::client::connect(peer, conn_type, &interface).await? {
+            return Ok(((connection.0, true, Some(connection.1), None, connection.2), (0, String::new()), false));
         }
         // to-do: remember the port for each peer, so that we can retry easier
         if hbb_common::is_ip_str(peer) {
@@ -2396,6 +2402,10 @@ impl AudioHandler {
     /// Start the audio playback.
     #[cfg(not(target_os = "linux"))]
     fn start_audio(&mut self, format0: AudioFormat) -> ResultType<()> {
+        #[cfg(all(target_os = "android", feature = "android-low-latency"))]
+        if self.try_start_android_low_latency(&format0) {
+            return Ok(());
+        }
         let device = AUDIO_HOST
             .default_output_device()
             .with_context(|| "Failed to get default output device")?;
@@ -2904,6 +2914,8 @@ pub struct LoginConfigHandler {
     pub enable_trusted_devices: bool,
     pub record_state: bool,
     pub record_permission: bool,
+    #[cfg(target_os = "ios")]
+    pub(crate) paired_ipv6: Option<crate::paired_ipv6::client::Session>,
 }
 
 impl Deref for LoginConfigHandler {
@@ -2973,6 +2985,8 @@ impl LoginConfigHandler {
         }
 
         self.id = id;
+        #[cfg(target_os = "ios")]
+        { self.paired_ipv6 = None; }
         self.conn_type = conn_type;
         let config = self.load_config();
         self.remember = !config.password.is_empty();
@@ -3910,6 +3924,10 @@ impl LoginConfigHandler {
 
         let mut msg_out = Message::new();
         msg_out.set_login_request(lr);
+        #[cfg(target_os = "ios")]
+        if let Some(session) = &self.paired_ipv6 {
+            session.login(&mut msg_out);
+        }
         msg_out
     }
 
@@ -4670,6 +4688,11 @@ pub async fn handle_hash(
     peer: &mut Stream,
 ) -> bool {
     lc.write().unwrap().hash = hash.clone();
+    #[cfg(target_os = "ios")]
+    if lc.read().unwrap().paired_ipv6.is_some() {
+        send_login(lc.clone(), String::new(), String::new(), Vec::new(), peer).await;
+        return true;
+    }
     // Take care of password application order
 
     // switch_uuid

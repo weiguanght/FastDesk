@@ -304,6 +304,13 @@ fn update_daemon_agent(agent_plist_file: String, update_source_dir: String, sync
 
 fn correct_app_name(s: &str) -> String {
     let mut s = s.to_owned();
+    if crate::get_app_name() == "RustDesk-IPv6" {
+        s = s.replace("rustdesk", "rustdesk-ipv6");
+        s = s.replace("RustDesk", "RustDesk-IPv6");
+        let bundleid = get_bundle_id()
+            .unwrap_or_else(|| "com.carriez.rustdesk.ipv6".to_owned());
+        return s.replace("com.carriez.rustdesk-ipv6", &bundleid);
+    }
     if let Some(bundleid) = get_bundle_id() {
         s = s.replace("com.carriez.rustdesk", &bundleid);
     }

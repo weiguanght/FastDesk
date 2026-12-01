@@ -584,6 +584,11 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
                                 Data::ChatMessage { text } => {
                                     self.cm.new_message(self.conn_id, text);
                                 }
+                                #[cfg(all(target_os = "macos", feature = "flutter"))]
+                                Data::PairedIpv6Request(id) => {
+                                    crate::flutter::push_global_event(crate::flutter::APP_TYPE_CM,
+                                        serde_json::json!({"name": "paired_ipv6_request", "id": id}).to_string());
+                                }
                                 Data::SwitchPermission { name, enabled } => {
                                     // Keep this branch scoped to privacy mode rollback.
                                     // Other CM permission toggles are updated optimistically by the UI itself.

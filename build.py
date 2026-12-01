@@ -13,6 +13,8 @@ import re
 import subprocess
 import argparse
 import sys
+import datetime
+import plistlib
 from pathlib import Path
 
 # Captured at import, while cwd is still the repo root: before Python 3.9 the main script's __file__
@@ -172,6 +174,13 @@ def make_parser():
             '--screencapturekit',
             action='store_true',
             help='Enable feature screencapturekit'
+        )
+        parser.add_argument(
+            '--macos-ipv6',
+            '--macos-diagnostic',
+            dest='macos_diagnostic',
+            action='store_true',
+            help='Build a separate RustDesk-IPv6.app with isolated identity and data'
         )
     return parser
 
@@ -931,11 +940,23 @@ def build_deb_from_folder(version, binary_folder, want_drm=False):
     os.chdir("..")
 
 
-def build_flutter_dmg(version, features):
+def build_flutter_dmg(version, features, diagnostic=False):
+    app_name = 'RustDesk-IPv6' if diagnostic else 'RustDesk'
+    bundle_id = 'com.carriez.rustdesk.ipv6' if diagnostic else 'com.carriez.rustdesk'
+    native_audio = 'screencapturekit' in features.split(',')
+    flutter_audio_env = ''
+    if native_audio:
+        # ScreenCaptureKit needs 12.3; system audio is available from macOS 13.
+        flutter_audio_env = (
+            'RUSTDESK_MACOS_DEPLOYMENT_TARGET=12.3 '
+            'FLUTTER_XCODE_MACOSX_DEPLOYMENT_TARGET=12.3 '
+        )
     if not skip_cargo:
-        # set minimum osx build target, now is 10.14, which is the same as the flutter xcode project
+        macos_target = '12.3' if native_audio else '10.14'
+        identity_env = f'RUSTDESK_APP_NAME={app_name} ' if diagnostic else ''
         system2(
-            f'MACOSX_DEPLOYMENT_TARGET=10.14 cargo build --locked --features {features} --release')
+            f'{identity_env}MACOSX_DEPLOYMENT_TARGET={macos_target} '
+            f'cargo build --locked --features {features} --release')
     # copy dylib
     system2(
         "cp target/release/liblibrustdesk.dylib target/release/librustdesk.dylib")
@@ -944,15 +965,53 @@ def build_flutter_dmg(version, features):
     # so the universal-by-default ARCHS_STANDARD doesn't try to link a missing slice.
     # FLUTTER_XCODE_* env vars are forwarded to xcodebuild as build settings.
     mac_arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
+    product_env = ''
+    if diagnostic:
+        product_env = (
+            f'FLUTTER_XCODE_PRODUCT_NAME={app_name} '
+            f'FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER={bundle_id} '
+            'FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO '
+        )
     system2(
-        f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
-    system2('cp -rf ../target/release/service ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/')
+        f'{flutter_audio_env}{product_env}FLUTTER_XCODE_ARCHS={mac_arch} '
+        f'FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
+    app_bundle = Path('build/macos/Build/Products/Release') / f'{app_name}.app'
+    system2(
+        f'cp -rf ../target/release/service "{app_bundle}/Contents/MacOS/"')
+    if diagnostic:
+        configure_macos_ipv6_bundle(app_bundle)
+        system2(f'codesign --force --deep --sign - "{app_bundle}"')
     '''
     system2(
         "create-dmg --volname \"RustDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon RustDesk.app 200 190 --hide-extension RustDesk.app rustdesk.dmg ./build/macos/Build/Products/Release/RustDesk.app")
     os.rename("rustdesk.dmg", f"../rustdesk-{version}.dmg")
     '''
     os.chdir("..")
+    artifact_dir = Path(REPO_ROOT) / '构建产物'
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    artifact_path = artifact_dir / (
+        f'{app_name}-{version}-{datetime.datetime.now().strftime("%Y%m%d-%H%M%S")}.app'
+    )
+    shutil.copytree(
+        Path(REPO_ROOT) / 'flutter' / app_bundle,
+        artifact_path,
+        symlinks=True,
+    )
+    print(f'output location: {artifact_path}')
+
+
+def configure_macos_ipv6_bundle(app_bundle):
+    plist_path = Path(app_bundle) / 'Contents/Info.plist'
+    with plist_path.open('rb') as source:
+        info = plistlib.load(source)
+    info['CFBundleDisplayName'] = 'RustDesk-IPv6'
+    info['CFBundleURLTypes'] = [{
+        'CFBundleTypeRole': 'Editor',
+        'CFBundleURLName': 'com.carriez.rustdesk.ipv6',
+        'CFBundleURLSchemes': ['rustdesk-ipv6'],
+    }]
+    with plist_path.open('wb') as destination:
+        plistlib.dump(info, destination)
 
 
 def build_flutter_arch_manjaro(version, features):
@@ -1001,6 +1060,9 @@ def main():
     global skip_cargo
     parser = make_parser()
     args = parser.parse_args()
+
+    if osx and args.macos_diagnostic and (not args.flutter or args.skip_cargo):
+        parser.error('--macos-ipv6 requires --flutter and a Cargo build')
 
     # Before anything with a side effect: this is a query, and a caller uses it to build the very
     # binary it will then package. `get_features` stays the single definition of what a flag
@@ -1099,7 +1161,7 @@ def main():
     else:
         if flutter:
             if osx:
-                build_flutter_dmg(version, features)
+                build_flutter_dmg(version, features, args.macos_diagnostic)
                 pass
             else:
                 # system2(

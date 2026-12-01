@@ -29,6 +29,8 @@ class TerminalMouseInteraction extends StatefulWidget {
     this.backgroundOpacity = 1,
     this.padding,
     this.onSecondaryTapDown,
+    this.theme = TerminalThemes.defaultTheme,
+    this.hardwareKeyboardOnly = false,
   });
 
   final Terminal terminal;
@@ -43,6 +45,8 @@ class TerminalMouseInteraction extends StatefulWidget {
   final double backgroundOpacity;
   final EdgeInsets? padding;
   final void Function(TapDownDetails, CellOffset)? onSecondaryTapDown;
+  final TerminalTheme theme;
+  final bool hardwareKeyboardOnly;
 
   @override
   State<TerminalMouseInteraction> createState() =>
@@ -276,6 +280,8 @@ class _TerminalMouseInteractionState extends State<TerminalMouseInteraction> {
       onPointerPanZoomEnd: _updatePointerPosition,
       child: TerminalView(
         widget.terminal,
+        theme: widget.theme,
+        hardwareKeyboardOnly: widget.hardwareKeyboardOnly,
         key: _terminalViewKey,
         controller: widget.controller,
         scrollController: _scrollController,

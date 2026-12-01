@@ -780,6 +780,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("RustDesk could not load a GStreamer component needed for screen capture ({})", "RustDesk 无法加载屏幕捕获所需的 GStreamer 组件 ({})"),
         ("Relay fallback delay in seconds", "回落到中继前的等待时间（秒）"),
         ("relay-fallback-delay-tip", "已经建立的中继连接会等待直连的 WebRTC 多久，超过这个时间就改用中继。调大可以让较慢的直连有更多机会胜出；调小则在无法直连的网络上更快回落到中继。留空表示使用默认值 2.5 秒。"),
-        ("To start a voice call, enable \"Audio capture\" on the \"Screen share\" page.", "开始语音通话前请在\"仅共享屏幕\"页面启用\"音频录制\"。")
+        ("To start a voice call, enable \"Audio capture\" on the \"Screen share\" page.", "开始语音通话前请在\"仅共享屏幕\"页面启用\"音频录制\"。"),
+        ("Allow paired IPv6 connections", "允许已配对设备通过 IPv6 连接"),
+        ("paired-ipv6-tip", "在同一 Wi-Fi 下，用 iPhone 发现这台 Mac，并在这里允许首次连接。允许后，这台 iPhone 可免密码再次访问，并会记住 Mac 和它的 IPv6 地址。外出连接需在 IPv6 防火墙中放行 Mac 的 TCP 21120。"),
+        ("Revoke all paired devices", "撤销所有已配对设备"),
+        ("paired-ipv6-approval-tip", "允许后，这台 iPhone 将与 Mac 配对，以后可以免密码远程访问。"),
+        ("Hide keyboard", "收起键盘"),
+        ("Show keyboard", "显示键盘"),
     ].iter().cloned().collect();
 }

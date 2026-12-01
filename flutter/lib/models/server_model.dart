@@ -568,6 +568,14 @@ class ServerModel with ChangeNotifier {
     }
   }
 
+  void pairedIpv6Request(int id) {
+    final index = _clients.indexWhere((client) => client.id == id);
+    if (index < 0 || _clients[index].authorized) return;
+    _clients[index].pairedIpv6 = true;
+    if (desktopType == DesktopType.cm) showCmWindow();
+    notifyListeners();
+  }
+
   void _addTab(Client client) {
     tabController.add(TabInfo(
         key: client.id.toString(),
@@ -816,6 +824,7 @@ class Client {
   bool privacyMode = false;
   bool disconnected = false;
   bool fromSwitch = false;
+  bool pairedIpv6 = false;
   bool inVoiceCall = false;
   bool incomingVoiceCall = false;
 

@@ -1077,10 +1077,15 @@ class _CmControlPanel extends StatelessWidget {
         bind.mainGetBuildinOption(
                 key: kOptionHideElevateButtonInAcceptWindow) !=
             'Y';
-    final showAccept = model.approveMode != 'password';
+    final showAccept = model.approveMode != 'password' || client.pairedIpv6;
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        if (client.pairedIpv6)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(translate('paired-ipv6-approval-tip')),
+          ),
         Offstage(
           offstage: !showElevation || !showAccept,
           child: buildButton(context, color: Colors.green[700], onClick: () {

@@ -1,5 +1,11 @@
 # RustDesk Guide
 
+## Final build artifacts
+
+Place all final build artifacts in `/Users/hoto/GitHub/rustdesk/构建产物/`.
+Keep intermediate files and build caches in the project's build directories.
+iOS builds must remain compatible with iOS 16.5 on arm64e iPhones using a standard arm64 IPA. Verify the deployment targets of the app and every embedded executable/framework; keep the existing iOS 13 deployment target unless a change is necessary.
+
 ## Project Layout
 
 ### Directory Structure

@@ -1395,6 +1395,21 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       _OptionCheckBox(context, 'Deny LAN discovery', 'enable-lan-discovery',
           reverse: true, enabled: enabled),
       ...directIp(context),
+      if (isMacOS) ...[
+        _OptionCheckBox(context, 'Allow paired IPv6 connections',
+            'allow-paired-ipv6', enabled: enabled),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _kContentHMargin),
+          child: Text(translate('paired-ipv6-tip')),
+        ),
+        _SubButton('Revoke all paired devices', () async {
+          final error = await bind.mainGetCommon(key: 'revoke-paired-ipv6');
+          if (error.isNotEmpty) {
+            msgBox(gFFI.sessionId, 'custom-nocancel', 'Error', error, '',
+                gFFI.dialogManager);
+          }
+        }, enabled),
+      ],
       whitelist(),
       idWhitelist(),
       ...autoDisconnect(context),

@@ -1596,6 +1596,11 @@ impl<T: InvokeUiSession> Remote<T> {
                         }
                     }
                     Some(login_response::Union::PeerInfo(pi)) => {
+                        #[cfg(target_os = "ios")]
+                        if let Err(err) = crate::paired_ipv6::client::remember(&self.handler, &pi) {
+                            self.handler.msgbox("error", "Connection Error", &err.to_string(), "");
+                            return false;
+                        }
                         let peer_version = pi.version.clone();
                         let peer_platform = pi.platform.clone();
                         self.set_peer_info(&pi);
@@ -2050,6 +2055,13 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
                 Some(message::Union::Misc(misc)) => match misc.union {
+                    #[cfg(target_os = "ios")]
+                    Some(misc::Union::PairedIpv6Info(info)) => {
+                        if let Err(err) = crate::paired_ipv6::client::update_addresses(&self.handler, &info) {
+                            self.handler.msgbox("error", "Connection Error", &err.to_string(), "");
+                            return false;
+                        }
+                    }
                     Some(misc::Union::AudioFormat(f)) => {
                         self.audio_sender.send(MediaData::AudioFormat(f)).ok();
                     }

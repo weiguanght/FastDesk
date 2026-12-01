@@ -75,6 +75,10 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use crate::virtual_display_manager;
 pub type Sender = mpsc::UnboundedSender<(Instant, Arc<Message>)>;
 
+#[cfg(target_os = "macos")]
+#[path = "../paired_ipv6/server_connection.rs"]
+mod paired_ipv6_connection;
+
 const FAILURE_IDX_ID_WHITELIST: usize = 2;
 // How long a rejection counts, so also how long a blocked address stays blocked. Longer
 // throttles enumeration harder; shorter limits collateral on whitelisted neighbours.
@@ -313,6 +317,8 @@ enum ConnAuditPrimaryAuth {
     TemporaryPassword = 2,
     PermanentPassword = 3,
     SwitchSides = 4,
+    #[cfg(target_os = "macos")]
+    PairedDevice = 5,
 }
 
 impl ConnAuditPrimaryAuth {
@@ -1186,6 +1192,8 @@ impl Connection {
                             ..Default::default()
                         });
                         conn.send(msg_out.into()).await;
+                        #[cfg(target_os = "macos")]
+                        conn.send_paired_ipv6_addresses().await;
                     }
                     if conn.is_authed_remote_conn() || conn.view_camera {
                         if let Some(last_test_delay) = conn.last_test_delay {
@@ -1982,6 +1990,11 @@ impl Connection {
                 "supported_privacy_mode_impl".into(),
                 json!(privacy_mode::get_supported_privacy_mode_impl()),
             );
+            match self.paired_ipv6_info() {
+                Ok(Some(info)) => { platform_additions.insert("paired_ipv6".into(), info); }
+                Ok(None) => {},
+                Err(err) => { self.send_login_error(err).await; return false; }
+            }
         }
 
         #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
@@ -2965,6 +2978,11 @@ impl Connection {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             if !should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
                 self.try_start_cm_ipc();
+            }
+
+            #[cfg(target_os = "macos")]
+            if let Some(keep_alive) = self.handle_paired_ipv6_login().await {
+                return keep_alive;
             }
 
             // https://github.com/rustdesk/rustdesk-server-pro/discussions/646

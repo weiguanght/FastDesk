@@ -1252,6 +1252,8 @@ pub fn main_set_env(key: String, value: Option<String>) -> SyncReturn<()> {
 }
 
 pub fn main_set_local_option(key: String, value: String) {
+    #[cfg(target_os = "ios")]
+    if crate::paired_ipv6::client::handle_option(&key, &value) { return; }
     let is_texture_render_key = key.eq(keys::OPTION_TEXTURE_RENDER);
     let is_d3d_render_key = key.eq(keys::OPTION_ALLOW_D3D_RENDER);
     set_local_option(key, value.clone());
@@ -2677,6 +2679,8 @@ pub fn main_get_printer_names() -> SyncReturn<String> {
 }
 
 pub fn main_get_common(key: String) -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(result) = crate::paired_ipv6::server::handle_ui_request(&key) { return result; }
     if key == "is-printer-installed" {
         #[cfg(target_os = "windows")]
         {

@@ -72,6 +72,12 @@
   <true/>
   <key>NSCameraUsageDescription</key>
   <string>This app needs camera access to scan QR codes</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Discover and pair with your Mac, then remember its IPv6 address for remote access.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_rustdesk-pair._tcp</string>
+  </array>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>This app needs photo library access to get QR codes from image</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

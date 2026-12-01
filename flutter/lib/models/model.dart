@@ -390,6 +390,8 @@ class FfiModel with ChangeNotifier {
         parent.target?.fileModel.jobController.updateFolderFiles(evt);
       } else if (name == 'add_connection') {
         parent.target?.serverModel.addConnection(evt);
+      } else if (name == 'paired_ipv6_request') {
+        parent.target?.serverModel.pairedIpv6Request(evt['id']);
       } else if (name == 'on_client_remove') {
         parent.target?.serverModel.onClientRemove(evt);
       } else if (name == 'update_quality_status') {

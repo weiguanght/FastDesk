@@ -58,3 +58,10 @@ libsciter.dylib
 flutter/web/
 # libdrmtap is cloned at build time by build.py (not a submodule)
 /third_party/libdrmtap/
+/构建产物/
+
+# Local reverse-engineering samples and analysis databases
+/anydesk/
+/uuyc_*_终端逆向分析/
+*.bndb
+*.bndb.*
