@@ -60,8 +60,22 @@ flutter/web/
 /third_party/libdrmtap/
 /构建产物/
 
+# Local device troubleshooting and one-off migration notes
+/iPhone.md
+/docs/local-low-latency-sync.md
+
+# Mobile/Apple build packages and symbol bundles
+*.ipa
+*.apk
+*.aab
+*.app/
+*.xcarchive/
+*.dSYM/
+
 # Local reverse-engineering samples and analysis databases
 /anydesk/
 /uuyc_*_终端逆向分析/
 *.bndb
 *.bndb.*
+*.idb
+*.i64
