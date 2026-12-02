@@ -4,8 +4,8 @@
   <a href="#how-to-build-with-docker">Docker</a> •
   <a href="#file-structure">Structure</a> •
   <a href="#screenshots">Screenshots</a><br>
-  [<a href="docs/README-UA.md">Українська</a>] | [<a href="docs/README-CS.md">česky</a>] | [<a href="docs/README-ZH.md">中文</a>] | [<a href="docs/README-HU.md">Magyar</a>] | [<a href="docs/README-ES.md">Español</a>] | [<a href="docs/README-FA.md">فارسی</a>] | [<a href="docs/README-FR.md">Français</a>] | [<a href="docs/README-DE.md">Deutsch</a>] | [<a href="docs/README-PL.md">Polski</a>] | [<a href="docs/README-ID.md">Indonesian</a>] | [<a href="docs/README-FI.md">Suomi</a>] | [<a href="docs/README-ML.md">മലയാളം</a>] | [<a href="docs/README-JP.md">日本語</a>] | [<a href="docs/README-NL.md">Nederlands</a>] | [<a href="docs/README-IT.md">Italiano</a>] | [<a href="docs/README-RU.md">Русский</a>] | [<a href="docs/README-PTBR.md">Português (Brasil)</a>] | [<a href="docs/README-EO.md">Esperanto</a>] | [<a href="docs/README-KR.md">한국어</a>] | [<a href="docs/README-AR.md">العربي</a>] | [<a href="docs/README-VN.md">Tiếng Việt</a>] | [<a href="docs/README-DA.md">Dansk</a>] | [<a href="docs/README-GR.md">Ελληνικά</a>] | [<a href="docs/README-TR.md">Türkçe</a>] | [<a href="docs/README-NO.md">Norsk</a>] | [<a href="docs/README-RO.md">Română</a>]<br>
-  <b>We need your help to translate this README, <a href="https://github.com/rustdesk/rustdesk/tree/master/src/lang">RustDesk UI</a> and <a href="https://github.com/rustdesk/doc.rustdesk.com">RustDesk Doc</a> to your native language</b>
+  [<a href="README.md">English</a>] | [<a href="docs/README-ZH.md">中文</a>]<br>
+  <b>We need your help to translate <a href="https://github.com/rustdesk/rustdesk/tree/master/src/lang">RustDesk UI</a> and <a href="https://github.com/rustdesk/doc.rustdesk.com">RustDesk Doc</a> to your native language</b>
 </p>
 
 > [!Caution]
@@ -35,6 +35,15 @@ RustDesk welcomes contribution from everyone. See [CONTRIBUTING.md](docs/CONTRIB
 [<img src="https://flathub.org/api/badge?svg&locale=en"
     alt="Get it on Flathub"
     height="80">](https://flathub.org/apps/com.rustdesk.RustDesk)
+
+## Changes in this fork
+
+This fork adds the following features and improvements:
+
+- **Mobile terminal**: floating toolbar, two-page custom keyboard, session tabs and management, copy and paste, keyboard dismissal, and restoration of retained sessions after reconnecting.
+- **[IPv6 pairing](docs/paired-ipv6.md)**: authorize an iPhone on the Mac over the LAN, then connect to the saved device without entering an IPv6 address. Addresses sync during paired connections; remote direct access requires IPv6 on both ends.
+- **Video latency**: reduce macOS capture buffering and redundant frame copies, enable iOS hardware decoding with a software fallback, and improve FPS adjustment for direct iOS connections.
+- **Audio and builds**: add optional [Android low-latency output](docs/android-low-latency-audio.md), support [ScreenCaptureKit system audio](docs/macos-system-audio.md) in Intel Mac builds (macOS 13 or later), and update Apple codec linking and build configuration.
 
 ## Dependencies
 

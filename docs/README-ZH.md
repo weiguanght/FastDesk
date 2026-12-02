@@ -5,7 +5,7 @@
   <a href="#使用-Docker-编译">Docker</a> •
   <a href="#文件结构">结构</a> •
   <a href="#截图">截图</a><br>
-  [<a href="../README.md">English</a>] | [<a href="README-UA.md">Українська</a>] | [<a href="README-CS.md">česky</a>] | [<a href="README-HU.md">Magyar</a>] | [<a href="README-ES.md">Español</a>] | [<a href="README-FA.md">فارسی</a>] | [<a href="README-FR.md">Français</a>] | [<a href="README-DE.md">Deutsch</a>] | [<a href="README-PL.md">Polski</a>] | [<a href="README-ID.md">Indonesian</a>] | [<a href="README-FI.md">Suomi</a>] | [<a href="README-ML.md">മലയാളം</a>] | [<a href="README-JP.md">日本語</a>] | [<a href="README-NL.md">Nederlands</a>] | [<a href="README-IT.md">Italiano</a>] | [<a href="README-RU.md">Русский</a>] | [<a href="README-PTBR.md">Português (Brasil)</a>] | [<a href="README-EO.md">Esperanto</a>] | [<a href="README-KR.md">한국어</a>] | [<a href="README-AR.md">العربي</a>] | [<a href="README-VN.md">Tiếng Việt</a>] | [<a href="README-GR.md">Ελληνικά</a>]<br>
+  [<a href="../README.md">English</a>] | [<a href="README-ZH.md">中文</a>]<br>
 </p>
 
 > [!CAUTION]
@@ -33,6 +33,15 @@ RustDesk 期待各位的贡献. 如何参与开发? 详情请看 [CONTRIBUTING-Z
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
     alt="Get it on F-Droid"
     height="80">](https://f-droid.org/en/packages/com.carriez.flutter_hbb)
+
+## 本版本改动
+
+此版本增加以下功能与优化：
+
+- **移动端终端**: 悬浮工具条、两页自定义键盘、多标签与会话管理、复制粘贴、收起键盘，保留会话后支持重连恢复。
+- **[IPv6 配对](paired-ipv6.md)**: iPhone 在局域网获得 Mac 授权后，点击已保存的设备即可连接，无需输入 IPv6 地址。地址在配对连接期间同步，外网直连需要两端均支持 IPv6。
+- **视频延迟**: 减少 macOS 采集缓冲与多余帧拷贝，启用 iOS 硬件解码及软件回退，优化 iOS 直连时的帧率调整。
+- **音频与构建**: 增加可选的[安卓低延迟输出](android-low-latency-audio.md)，Intel Mac 构建支持 [ScreenCaptureKit 系统音频](macos-system-audio.md)（需 macOS 13 或更高版本），更新 Apple 编解码链接与构建配置。
 
 ## 依赖
 
