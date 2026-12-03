@@ -42,6 +42,8 @@ pub mod codec;
 pub mod convert;
 #[cfg(feature = "hwcodec")]
 pub mod hwcodec;
+#[cfg(all(feature = "hwcodec", target_os = "macos"))]
+pub mod macos_h264;
 #[cfg(feature = "mediacodec")]
 pub mod mediacodec;
 pub mod vpxcodec;

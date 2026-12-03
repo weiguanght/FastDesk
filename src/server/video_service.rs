@@ -1341,6 +1341,15 @@ fn handle_one_frame(
     #[cfg(target_os = "macos")]
     let encode_started = Instant::now();
     let encoded = encoder.encode_to_message(frame, ms);
+    #[cfg(all(target_os = "macos", feature = "hwcodec"))]
+    if encoded
+        .as_ref()
+        .err()
+        .is_some_and(scrap::macos_h264::is_pending_packet)
+    {
+        *first_frame = first;
+        return Ok(send_conn_ids);
+    }
     #[cfg(target_os = "macos")]
     let encode_us = encode_started.elapsed().as_micros();
     match encoded {

@@ -267,7 +267,13 @@ impl HwRamEncoder {
                 data.append(v);
                 Ok(data)
             }
-            Err(_) => Ok(Vec::<EncodeFrame>::new()),
+            Err(_code) => {
+                #[cfg(target_os = "macos")]
+                if self.config.name == "h264_videotoolbox" {
+                    return Err(crate::macos_h264::encode_error(_code));
+                }
+                Ok(Vec::<EncodeFrame>::new())
+            }
         }
     }
 
