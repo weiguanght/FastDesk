@@ -980,7 +980,7 @@ def build_flutter_dmg(version, features, diagnostic=False):
         f'cp -rf ../target/release/service "{app_bundle}/Contents/MacOS/"')
     if diagnostic:
         configure_macos_ipv6_bundle(app_bundle)
-        system2(f'codesign --force --deep --sign - "{app_bundle}"')
+    sign_macos_app_bundle(app_bundle)
     '''
     system2(
         "create-dmg --volname \"RustDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon RustDesk.app 200 190 --hide-extension RustDesk.app rustdesk.dmg ./build/macos/Build/Products/Release/RustDesk.app")
@@ -998,6 +998,39 @@ def build_flutter_dmg(version, features, diagnostic=False):
         symlinks=True,
     )
     print(f'output location: {artifact_path}')
+
+
+def sign_macos_app_bundle(app_bundle):
+    app_bundle = Path(app_bundle)
+    identity = os.environ.get('RUSTDESK_MACOS_CODESIGN_IDENTITY')
+    if not identity:
+        identities = subprocess.run([
+            'security', 'find-identity', '-v', '-p', 'codesigning',
+        ], check=True, capture_output=True, text=True)
+        candidates = re.findall(
+            r'^\s*\d+\)\s+([A-Fa-f0-9]{40})\s+"(?:Apple Development:|Developer ID Application:)[^"]+"',
+            identities.stdout, re.MULTILINE,
+        )
+        identity = candidates[0] if len(candidates) == 1 else '-'
+        if identity == '-':
+            print('No unique macOS signing identity; using a temporary signature. '
+                  'Set RUSTDESK_MACOS_CODESIGN_IDENTITY to retain permissions across updates.')
+    print(f'Signing macOS bundle with {identity}')
+    frameworks = app_bundle / 'Contents/Frameworks'
+    for nested in sorted(frameworks.glob('*.framework')) + sorted(frameworks.glob('*.dylib')):
+        subprocess.run(['codesign', '--force', '--sign', identity, str(nested)], check=True)
+    subprocess.run([
+        'codesign', '--force', '--options', 'runtime', '--sign', identity,
+        str(app_bundle / 'Contents/MacOS/service'),
+    ], check=True)
+    subprocess.run([
+        'codesign', '--force', '--options', 'runtime', '--entitlements',
+        str(Path(REPO_ROOT) / 'flutter/macos/Runner/Release.entitlements'),
+        '--sign', identity, str(app_bundle),
+    ], check=True)
+    subprocess.run([
+        'codesign', '--verify', '--deep', '--strict', str(app_bundle),
+    ], check=True)
 
 
 def configure_macos_ipv6_bundle(app_bundle):

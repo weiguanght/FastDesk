@@ -183,6 +183,75 @@ pub fn install_service() -> bool {
     is_installed_daemon(false)
 }
 
+pub(crate) async fn prepare_server_for_window(no_server: bool) -> bool {
+    use hbb_common::{
+        config::{self, Config},
+        tokio,
+    };
+    use std::time::Duration;
+
+    if no_server
+        || super::is_root()
+        || !is_installed()
+        || !is_installed_daemon(false)
+        || config::option2bool("stop-service", &Config::get_option("stop-service"))
+        || crate::ipc::connect(300, "").await.is_ok()
+    {
+        return true;
+    }
+
+    let result: ResultType<()> = async {
+        let domain = format!("gui/{}", unsafe { hbb_common::libc::geteuid() });
+        let label = format!("{}_server", crate::get_full_name());
+        let target = format!("{domain}/{label}");
+        let plist = format!("/Library/LaunchAgents/{label}.plist");
+        let loaded = tokio::process::Command::new("/bin/launchctl")
+            .args(["print", &target])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await?;
+        if !loaded.success() {
+            let output = tokio::process::Command::new("/bin/launchctl")
+                .args(["bootstrap", &domain, &plist])
+                .output()
+                .await?;
+            if !output.status.success() {
+                bail!(
+                    "Cannot load installed background server: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+        }
+        // No -k or enable: keep existing sessions and respect the user's launchd policy.
+        let output = tokio::process::Command::new("/bin/launchctl")
+            .args(["kickstart", &target])
+            .output()
+            .await?;
+        if !output.status.success() {
+            bail!(
+                "Cannot start installed background server: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while tokio::time::Instant::now() < deadline {
+            if crate::ipc::connect(300, "").await.is_ok() {
+                log::info!("Restored installed background server {target}");
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        bail!("Installed background server did not open its IPC within 5 seconds");
+    }
+    .await;
+    if let Err(err) = result {
+        log::error!("Cannot restore installed background server: {err:#}");
+        return false;
+    }
+    true
+}
+
 // Remember to check if `update_daemon_agent()` need to be changed if changing `is_installed_daemon()`.
 // No need to merge the existing dup code, because the code in these two functions are too critical.
 // New code should be written in a common function.
