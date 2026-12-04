@@ -1417,11 +1417,11 @@ impl<T: InvokeUiSession> Remote<T> {
         if limited_fps > custom_fps {
             limited_fps = custom_fps;
         }
-        // On a direct iOS session, decode FPS also includes UI handoff time.
+        // On direct mobile sessions, decode FPS also includes UI handoff time.
         // Using a transient dip as a hard ceiling feeds a server-side FPS dip
         // back into the next request, even when the video queue is empty.
         // Use sustained queue occupancy as the backpressure signal instead.
-        if cfg!(target_os = "ios") && direct {
+        if cfg!(any(target_os = "ios", target_os = "android")) && direct {
             limited_fps = custom_fps;
         }
         let last_auto_fps = self.handler.lc.read().unwrap().last_auto_fps.clone();
@@ -1435,7 +1435,7 @@ impl<T: InvokeUiSession> Remote<T> {
             if ctl.inactive_counter > inactive_threshold {
                 return None;
             }
-            if (cfg!(target_os = "ios") && direct && len > 1)
+            if (cfg!(any(target_os = "ios", target_os = "android")) && direct && len > 1)
                 || (len > 1 && last_auto_fps > limited_fps)
                 || len > std::cmp::max(1, decode_fps / 2)
             {
@@ -1459,7 +1459,7 @@ impl<T: InvokeUiSession> Remote<T> {
         if last_auto_fps.is_none() || should_decrease || should_increase {
             // limited_fps to ensure decoding is faster than encoding
             let mut auto_fps = limited_fps;
-            if cfg!(target_os = "ios") && direct {
+            if cfg!(any(target_os = "ios", target_os = "android")) && direct {
                 let previous = last_auto_fps.unwrap_or(custom_fps as _);
                 if should_decrease {
                     auto_fps = (previous * 3 / 4).max(10);

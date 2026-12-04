@@ -2734,9 +2734,14 @@ impl VideoHandler {
                     pixelbuffer,
                     chroma,
                 );
+                #[cfg(not(all(target_os = "android", feature = "hwcodec")))]
+                let count_failure = true;
+                #[cfg(all(target_os = "android", feature = "hwcodec"))]
+                let count_failure =
+                    !(self.decoder.is_android_mediacodec() && matches!(res, Ok(false)));
                 if res.as_ref().is_ok_and(|x| *x) {
                     self.fail_counter = 0;
-                } else {
+                } else if count_failure {
                     if self.fail_counter < usize::MAX {
                         if self.first_frame && self.fail_counter < MAX_DECODE_FAIL_COUNTER {
                             log::error!("decode first frame failed");
@@ -4047,9 +4052,9 @@ pub fn start_video_thread<F, T>(
         let mut count = 0;
         let mut duration = std::time::Duration::ZERO;
         let mut skip_beginning = 0;
-        #[cfg(target_os = "ios")]
+        #[cfg(any(target_os = "ios", target_os = "android"))]
         let mut probe_at = std::time::Instant::now();
-        #[cfg(target_os = "ios")]
+        #[cfg(any(target_os = "ios", target_os = "android"))]
         let (mut probe_frames, mut probe_decode_us, mut probe_ui_us) = (0u64, 0u128, 0u128);
         loop {
             if let Ok(data) = video_receiver.recv() {
@@ -4094,7 +4099,7 @@ pub fn start_video_thread<F, T>(
                             let format_changed = handler.decoder.format() != format;
                             match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
                                 Ok(true) => {
-                                    #[cfg(target_os = "ios")]
+                                    #[cfg(any(target_os = "ios", target_os = "android"))]
                                     let decoded_at = std::time::Instant::now();
                                     video_callback(
                                         display,
@@ -4102,7 +4107,7 @@ pub fn start_video_thread<F, T>(
                                         handler.texture.texture,
                                         pixelbuffer,
                                     );
-                                    #[cfg(target_os = "ios")]
+                                    #[cfg(any(target_os = "ios", target_os = "android"))]
                                     {
                                         probe_frames += 1;
                                         probe_decode_us +=
@@ -4119,6 +4124,9 @@ pub fn start_video_thread<F, T>(
                                                 video_queue.read().unwrap().len(),
                                                 probe_at.elapsed().as_millis(),
                                             );
+                                            #[cfg(all(target_os = "android", feature = "hwcodec"))]
+                                            log::info!("video_probe_android_decoder mediacodec={} size={}x{} frames={}",
+                                                handler.decoder.is_android_mediacodec(), handler.rgb.w, handler.rgb.h, probe_frames);
                                             probe_frames = 0;
                                             probe_decode_us = 0;
                                             probe_ui_us = 0;

@@ -397,6 +397,10 @@ fn macos_h264_encoder() -> &'static Option<CodecInfo> {
                     });
                 }
                 Ok(_) => {}
+                #[cfg(target_arch = "x86_64")]
+                Err(err) if crate::macos_h264::is_pending_packet(&crate::macos_h264::encode_error(err)) => {
+                    std::thread::sleep(std::time::Duration::from_millis(33));
+                }
                 Err(err) => {
                     log::warn!("H.264 VideoToolbox probe encode failed: {err}");
                     return None;
@@ -465,7 +469,7 @@ impl HwRamDecoder {
             Err(e) => {
                 log::warn!("failed to create preferred {format:?} decoder {info:?}: {e:?}");
                 HwCodecConfig::clear(false, false);
-                #[cfg(target_os = "ios")]
+                #[cfg(any(target_os = "ios", target_os = "android"))]
                 {
                     let soft = CodecInfo::soft();
                     let fallback = match format {
@@ -490,10 +494,51 @@ impl HwRamDecoder {
         }
     }
     pub fn decode<'a>(&'a mut self, data: &[u8]) -> ResultType<Vec<HwRamDecoderImage<'a>>> {
+        #[cfg(target_os = "android")]
+        if self.is_android_mediacodec() {
+            return self.decode_android_mediacodec(data);
+        }
         match self.decoder.decode(data) {
             Ok(v) => Ok(v.iter().map(|f| HwRamDecoderImage { frame: f }).collect()),
             Err(e) => Err(anyhow!(e)),
         }
+    }
+
+    #[cfg(target_os = "android")]
+    fn decode_android_mediacodec<'a>(
+        &'a mut self,
+        data: &[u8],
+    ) -> ResultType<Vec<HwRamDecoderImage<'a>>> {
+        if let Err(error) = self.decoder.decode(data).map(|_| ()) {
+            hbb_common::throttled_log!(std::time::Duration::from_secs(5), warn,
+                "Android MediaCodec H264 decode failed ({error}); trying software H264");
+            let Some(info) = CodecInfo::soft().h264 else {
+                return Err(anyhow!(error));
+            };
+            self.decoder = Decoder::new(DecodeContext {
+                name: info.name.clone(),
+                device_type: info.hwdevice,
+                thread_count: codec_thread_num(16) as _,
+            })
+            .map_err(|_| anyhow!("Failed to create software H264 fallback"))?;
+            self.info = info;
+            // The fresh decoder has no SPS/PPS. Report the fatal error so the
+            // existing client refresh path requests a keyframe instead of
+            // feeding this (possibly P) picture into an uninitialized decoder.
+            return Err(anyhow!(error));
+        }
+        Ok(self
+            .decoder
+            .decoded_frames()
+            .iter()
+            .map(|frame| HwRamDecoderImage { frame })
+            .collect())
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn is_android_mediacodec(&self) -> bool {
+        self.info.name == "h264_mediacodec"
+            && self.info.hwdevice == hwcodec::ffmpeg::AVHWDeviceType::AV_HWDEVICE_TYPE_MEDIACODEC
     }
 }
 
@@ -721,6 +766,7 @@ impl HwCodecConfig {
             log::debug!("e: {e:?}");
             HwCodecConfig {
                 ram_encode: e,
+                ram_decode: Decoder::available_decoders(),
                 ..Default::default()
             }
         }

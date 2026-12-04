@@ -428,6 +428,13 @@ impl Encoder {
 }
 
 impl Decoder {
+    #[cfg(all(target_os = "android", feature = "hwcodec"))]
+    pub fn is_android_mediacodec(&self) -> bool {
+        self.h264_ram
+            .as_ref()
+            .is_some_and(HwRamDecoder::is_android_mediacodec)
+    }
+
     pub fn supported_decodings(
         id_for_perfer: Option<&str>,
         _use_texture_render: bool,

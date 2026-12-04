@@ -859,6 +859,10 @@ impl InvokeUiSession for FlutterHandler {
     #[inline]
     #[cfg(any(target_os = "android", target_os = "ios"))]
     fn on_rgba(&self, display: usize, rgba: &mut scrap::ImageRgb) {
+        #[cfg(target_os = "android")]
+        if self.on_rgba_android_texture(display, rgba) {
+            return;
+        }
         self.on_rgba_soft_render(display, rgba);
     }
 
@@ -1173,6 +1177,27 @@ impl InvokeUiSession for FlutterHandler {
 }
 
 impl FlutterHandler {
+    #[cfg(target_os = "android")]
+    fn on_rgba_android_texture(&self, display: usize, rgba: &scrap::ImageRgb) -> bool {
+        use scrap::android::remote_texture::{present, PresentResult};
+        let sessions = self.session_handlers.read().unwrap();
+        let Some((id, session)) = sessions.iter().find(|(_, session)| session.event_stream.is_some()) else {
+            return false;
+        };
+        match present(&format!("{id}:{display}"), rgba) {
+            PresentResult::Unavailable => false,
+            PresentResult::Pending => true,
+            PresentResult::Posted => {
+                if let Some(stream) = &session.event_stream {
+                    let event = json!({ "name": "android_texture_frame", "display": display.to_string(),
+                        "width": rgba.w.to_string(), "height": rgba.h.to_string() });
+                    stream.add(EventToUI::Event(event.to_string()));
+                }
+                true
+            }
+        }
+    }
+
     #[inline]
     fn on_rgba_soft_render(&self, display: usize, rgba: &mut scrap::ImageRgb) {
         // If the current rgba is not fetched by flutter, i.e., is valid.

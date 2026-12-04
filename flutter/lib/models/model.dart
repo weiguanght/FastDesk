@@ -24,6 +24,7 @@ import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/user_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/models/desktop_render_texture.dart';
+import 'package:flutter_hbb/models/android_render_texture.dart';
 import 'package:flutter_hbb/models/terminal_model.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
@@ -450,6 +451,9 @@ class FfiModel with ChangeNotifier {
         handleFollowCurrentDisplay(evt, sessionId, peerId);
       } else if (name == 'use_texture_render') {
         _handleUseTextureRender(evt, sessionId, peerId);
+      } else if (name == 'android_texture_frame' && isAndroid) {
+        await parent.target?.imageModel.onAndroidTextureFrame(evt);
+        await parent.target?.onEvent2UIRgba();
       } else if (name == "selected_files") {
         if (isWeb) {
           parent.target?.fileModel.onSelectedFiles(evt);
@@ -1912,12 +1916,15 @@ class VirtualMouseMode with ChangeNotifier {
 
 class ImageModel with ChangeNotifier {
   ui.Image? _image;
+  AndroidRenderTexture? androidTexture;
+  bool _androidTextureTried = false;
   int _probeSinceUs = 0;
   int _probeFrames = 0;
   int _probeDecodeUs = 0;
   int _probeUpdateUs = 0;
 
   ui.Image? get image => _image;
+  bool get hasImage => _image != null || androidTexture?.active == true;
 
   String id = '';
 
@@ -1962,11 +1969,42 @@ class ImageModel with ChangeNotifier {
 
   onRgba(int display, Uint8List rgba) async {
     try {
+      if (isAndroid && androidTexture != null && androidTexture!.display != display) {
+        await disposeAndroidTexture();
+        _androidTextureTried = false;
+      }
+      if (isAndroid && androidTexture?.active == true) {
+        await disposeAndroidTexture();
+      }
       await decodeAndUpdate(display, rgba);
+      if (isAndroid && !_androidTextureTried && parent.target?.closed == false) {
+        _androidTextureTried = true;
+        androidTexture = AndroidRenderTexture(sessionId.toString(), display);
+      }
     } catch (e) {
       debugPrint('onRgba error: $e');
     }
     platformFFI.nextRgba(sessionId, display);
+  }
+
+  Future<void> onAndroidTextureFrame(Map<String, dynamic> event) async {
+    final texture = androidTexture;
+    if (texture == null || event['display'] != texture.display.toString()) return;
+    await texture.ready;
+    if (androidTexture != texture) return;
+    final changed = texture.update(int.tryParse(event['width'] ?? '') ?? 0,
+        int.tryParse(event['height'] ?? '') ?? 0);
+    if (changed) {
+      _image?.dispose();
+      _image = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> disposeAndroidTexture() async {
+    final texture = androidTexture;
+    androidTexture = null;
+    await texture?.dispose();
   }
 
   // web only: image already created from a decoded WebCodecs frame
@@ -2040,6 +2078,11 @@ class ImageModel with ChangeNotifier {
 
   // mobile only
   double get maxScale {
+    final texture = androidTexture;
+    if (texture?.active == true) {
+      final size = parent.target!.canvasModel.getSize();
+      return max(1.5, max(size.width / texture!.width, size.height / texture.height));
+    }
     if (_image == null) return 1.5;
     final size = parent.target!.canvasModel.getSize();
     final xscale = size.width / _image!.width;
@@ -2049,6 +2092,11 @@ class ImageModel with ChangeNotifier {
 
   // mobile only
   double get minScale {
+    final texture = androidTexture;
+    if (texture?.active == true) {
+      final size = parent.target!.canvasModel.getSize();
+      return min(size.width / texture!.width, size.height / texture.height) / 1.5;
+    }
     if (_image == null) return 1.5;
     final size = parent.target!.canvasModel.getSize();
     final xscale = size.width / _image!.width;
@@ -2070,6 +2118,10 @@ class ImageModel with ChangeNotifier {
   }
 
   void disposeImage() {
+    if (isAndroid) {
+      unawaited(disposeAndroidTexture());
+      _androidTextureTried = false;
+    }
     _image?.dispose();
     _image = null;
   }
@@ -2753,7 +2805,7 @@ class CanvasModel with ChangeNotifier {
 
   // mobile only
   updateScale(double v, Offset focalPoint) {
-    if (parent.target?.imageModel.image == null) return;
+    if (parent.target?.imageModel.hasImage != true) return;
     final s = _scale;
     _scale *= v;
     final maxs = parent.target?.imageModel.maxScale ?? 1;
@@ -3384,7 +3436,7 @@ class CursorModel with ChangeNotifier {
     }
     double dx = delta.dx;
     double dy = delta.dy;
-    if (parent.target?.imageModel.image == null) return;
+    if (parent.target?.imageModel.hasImage != true) return;
     final scale = parent.target?.canvasModel.scale ?? 1.0;
     dx /= scale;
     dy /= scale;
@@ -4400,7 +4452,7 @@ class FFI {
       model.dispose();
     }
     _terminalModels.clear();
-    if (imageModel.image != null && !isWebDesktop) {
+    if (imageModel.hasImage && !isWebDesktop) {
       await setCanvasConfig(
           sessionId,
           cursorModel.x,
@@ -4411,6 +4463,10 @@ class FFI {
           ffiModel.pi.currentDisplay);
     }
     imageModel.callbacksOnFirstImage.clear();
+    if (isAndroid) {
+      await imageModel.disposeAndroidTexture();
+      imageModel._androidTextureTried = false;
+    }
     await imageModel.update(null);
     cursorModel.clear();
     ffiModel.clear();

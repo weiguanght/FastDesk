@@ -1154,6 +1154,16 @@ class ImagePaint extends StatelessWidget {
       }
     }
     final adjust = c.getAdjustY();
+    final texture = m.androidTexture;
+    if (isAndroid && texture?.active == true && texture?.id != null) {
+      return Positioned(
+        left: c.x,
+        top: c.y + adjust,
+        width: texture!.width * s,
+        height: texture.height * s,
+        child: Texture(textureId: texture.id!, filterQuality: FilterQuality.medium),
+      );
+    }
     return CustomPaint(
       painter: ImagePainter(
           image: m.image, x: c.x / s, y: (c.y + adjust) / s, scale: s),

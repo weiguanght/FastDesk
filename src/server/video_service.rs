@@ -121,9 +121,6 @@ type FrameFetchedNotifierSender = UnboundedSender<(i32, Option<Instant>)>;
 type FrameFetchedNotifierReceiver = Arc<TokioMutex<UnboundedReceiver<(i32, Option<Instant>)>>>;
 
 lazy_static::lazy_static! {
-    #[cfg(target_os = "macos")]
-    static ref VIDEO_ENCODE_TIMING: Mutex<(Instant, u64, u128, u128)> =
-        Mutex::new((Instant::now(), 0, 0, 0));
     static ref FRAME_FETCHED_NOTIFIERS: Mutex<HashMap<usize, (FrameFetchedNotifierSender, FrameFetchedNotifierReceiver)>> = Mutex::new(HashMap::default());
 
     // display_idx -> set of conn id.
@@ -136,6 +133,12 @@ lazy_static::lazy_static! {
     pub static ref IS_UAC_RUNNING: Arc<Mutex<bool>> = Default::default();
     pub static ref IS_FOREGROUND_WINDOW_ELEVATED: Arc<Mutex<bool>> = Default::default();
     static ref SCREENSHOTS: Mutex<HashMap<(VideoSource, usize), Screenshot>> = Default::default();
+}
+
+#[cfg(target_os = "macos")]
+lazy_static::lazy_static! {
+    static ref VIDEO_ENCODE_TIMING: Mutex<(Instant, u64, u128, u128)> =
+        Mutex::new((Instant::now(), 0, 0, 0));
 }
 
 struct Screenshot {
@@ -870,6 +873,9 @@ fn run(vs: VideoService) -> ResultType<()> {
                         }
                     }
 
+                    #[cfg(target_os = "macos")]
+                    let frame = scrap::macos_frame_to_yuv(frame, encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
+                    #[cfg(not(target_os = "macos"))]
                     let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
                     #[cfg(target_os = "macos")]
                     let converted_at = Instant::now();
@@ -952,12 +958,14 @@ fn run(vs: VideoService) -> ResultType<()> {
                         }
                     }
                 }
-                // VideoToolbox H.264 returns its packet synchronously. Re-encoding
-                // the previous 4K image on capture WouldBlock consumes an encode
-                // slot and delays the next changed frame. Preserve the repeat path
-                // until a fresh H.264 frame has actually been sent.
+                // Non-Intel VideoToolbox H.264 returns its packet synchronously.
+                // Re-encoding stale 4K images delays the next changed frame.
+                // Intel uses regular rate control and needs the original bounded
+                // repeat path to deliver its last buffered image after capture idles.
+                // Also preserve repeats until a fresh H.264 frame has been sent.
                 #[cfg(all(target_os = "macos", feature = "hwcodec"))]
                 let skip_stale_h264 = last_fresh_frame_sent
+                    && !cfg!(target_arch = "x86_64")
                     && matches!(&encoder_cfg, EncoderCfg::HWRAM(hw) if hw.name == "h264_videotoolbox");
                 #[cfg(not(all(target_os = "macos", feature = "hwcodec")))]
                 let skip_stale_h264 = false;

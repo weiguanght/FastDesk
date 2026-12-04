@@ -79,6 +79,24 @@ pub struct PixelBuffer<'a> {
     height: usize,
 }
 
+pub fn macos_frame_to_yuv<'a>(
+    frame: Frame<'_>,
+    format: crate::EncodeYuvFormat,
+    yuv: &'a mut Vec<u8>,
+    mid_data: &mut Vec<u8>,
+) -> hbb_common::ResultType<crate::EncodeInput<'a>> {
+    match frame {
+        Frame::PixelBuffer(pixelbuffer) => {
+            crate::convert_to_yuv(&pixelbuffer, format, yuv, mid_data)?;
+            // A one-surface CGDisplayStream pool cannot produce the next image
+            // while encoding still holds this IOSurface. YUV now owns the data.
+            drop(pixelbuffer);
+            Ok(crate::EncodeInput::YUV(yuv))
+        }
+        Frame::Texture(texture) => Ok(crate::EncodeInput::Texture(texture)),
+    }
+}
+
 impl<'a> crate::TraitPixelBuffer for PixelBuffer<'a> {
     fn data(&self) -> &[u8] {
         &*self.frame
