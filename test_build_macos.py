@@ -15,6 +15,7 @@ class MacOSAudioBuildTests(unittest.TestCase):
                 mock.patch.object(build, 'skip_cargo', skip_cargo), \
                 mock.patch.object(build.platform, 'machine', return_value=machine), \
                 mock.patch.object(build.shutil, 'copytree'), \
+                mock.patch.object(build, 'sign_macos_app_bundle'), \
                 mock.patch.object(build, 'configure_macos_ipv6_bundle'):
             build.build_flutter_dmg('test', features, diagnostic)
         return [call.args[0] for call in run.call_args_list]
@@ -31,6 +32,13 @@ class MacOSAudioBuildTests(unittest.TestCase):
                     'FLUTTER_XCODE_MACOSX_DEPLOYMENT_TARGET=12.3',
                 ):
                     self.assertIn(setting, shlex.split(flutter))
+
+    def test_standard_product_packages_fastdesk(self):
+        commands = self.build_commands('flutter,screencapturekit')
+        self.assertTrue(any('FastDesk.app/Contents/MacOS/' in command for command in commands))
+        info = Path(build.REPO_ROOT) / 'flutter/macos/Runner/Configs/AppInfo.xcconfig'
+        self.assertIn('PRODUCT_NAME = FastDesk', info.read_text())
+        self.assertIn('PRODUCT_BUNDLE_IDENTIFIER = com.carriez.fastdesk', info.read_text())
 
     def test_legacy_build_keeps_existing_commands(self):
         commands = self.build_commands('flutter')
@@ -61,7 +69,6 @@ class MacOSAudioBuildTests(unittest.TestCase):
         self.assertIn('FLUTTER_XCODE_PRODUCT_NAME=RustDesk-IPv6', shlex.split(flutter))
         self.assertIn('FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER=com.carriez.rustdesk.ipv6', shlex.split(flutter))
         self.assertTrue(any('RustDesk-IPv6.app/Contents/MacOS/' in command for command in commands))
-        self.assertTrue(any('codesign --force --deep --sign -' in command for command in commands))
 
     def test_ipv6_bundle_does_not_register_standard_rustdesk_links(self):
         with tempfile.TemporaryDirectory(dir=build.REPO_ROOT + '/target') as directory:

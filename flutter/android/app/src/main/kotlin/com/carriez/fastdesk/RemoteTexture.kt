@@ -1,4 +1,4 @@
-package com.carriez.flutter_hbb
+package com.carriez.fastdesk
 
 import android.view.Surface
 import ffi.FFI

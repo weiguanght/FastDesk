@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=RustDesk
+Name=FastDesk
 NoDisplay=true
-MimeType=x-scheme-handler/rustdesk;
+MimeType=x-scheme-handler/fastdesk;
 TryExec=rustdesk
 Exec=rustdesk %u
 Icon=rustdesk

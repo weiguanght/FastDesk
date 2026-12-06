@@ -1,4 +1,4 @@
-package com.carriez.flutter_hbb
+package com.carriez.fastdesk
 
 /**
  * Handle events from flutter

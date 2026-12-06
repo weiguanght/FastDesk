@@ -6,7 +6,7 @@ import android.content.Context
 import android.view.Surface
 import java.nio.ByteBuffer
 
-import com.carriez.flutter_hbb.RdClipboardManager
+import com.carriez.fastdesk.RdClipboardManager
 
 object FFI {
     init {

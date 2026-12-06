@@ -1,0 +1,349 @@
+name: FastDesk installers and release
+'on':
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: GitHub release tag
+        type: string
+        default: fastdesk-v1.5.0
+        required: true
+      build_number:
+        description: Numeric mobile build number
+        type: string
+        default: '1'
+        required: true
+      publish:
+        description: Publish all verified installers to GitHub Releases
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: fastdesk-release-${{ inputs.release_tag }}
+  cancel-in-progress: false
+env:
+  RUSTDESK_APP_NAME: FastDesk
+  VERSION: 1.5.0
+  FLUTTER_VERSION: 3.24.5
+  RUST_VERSION: 1.95.0
+  VCPKG_COMMIT: 9e593bb18ea69cc5095e012465dcd675a822ed0d
+  VCPKG_BINARY_SOURCES: clear
+  CARGO_BUILD_JOBS: '2'
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  BUILD_NUMBER: ${{ inputs.build_number }}
+jobs:
+  bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    - name: Validate release inputs and source
+      run: |-
+        python3 - <<'PY'
+        import os, re, tomllib
+        assert re.fullmatch(r"[1-9][0-9]{0,7}", os.environ["BUILD_NUMBER"])
+        assert os.environ["RELEASE_TAG"] == "fastdesk-v" + os.environ["VERSION"]
+        assert tomllib.load(open("Cargo.toml", "rb"))["package"]["version"] == os.environ["VERSION"]
+        PY
+        python3 -m unittest test_build_macos.py
+      env:
+        RELEASE_TAG: ${{ inputs.release_tag }}
+    - name: Install bridge prerequisites
+      run: |-
+        sudo apt-get update
+        sudo apt-get install -y clang libclang-dev libgtk-3-dev pkg-config ninja-build
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        toolchain: ${{ env.RUST_VERSION }}
+    - uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ env.FLUTTER_VERSION }}
+        cache: true
+    - uses: actions/cache@v4
+      with:
+        path: |-
+          ~/.cargo/bin/cargo-expand
+          ~/.cargo/bin/flutter_rust_bridge_codegen
+        key: fastdesk-bridge-tools-1.95-1.80.1-1.0.95
+    - name: Generate and test native bridge
+      run: |-
+        command -v cargo-expand || cargo install cargo-expand --version 1.0.95 --locked
+        command -v flutter_rust_bridge_codegen || cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid --locked
+        cd flutter
+        flutter pub get
+        cd ..
+        flutter_rust_bridge_codegen --rust-input src/flutter_ffi.rs --dart-output flutter/lib/generated_bridge.dart --c-output flutter/macos/Runner/bridge_generated.h
+        cp flutter/macos/Runner/bridge_generated.h flutter/ios/Runner/bridge_generated.h
+        cd flutter
+        flutter test test/android_render_texture_test.dart
+    - uses: actions/upload-artifact@v4
+      with:
+        name: fastdesk-bridge
+        if-no-files-found: error
+        path: |-
+          src/bridge_generated.rs
+          src/bridge_generated.io.rs
+          flutter/lib/generated_bridge.dart
+          flutter/lib/generated_bridge.freezed.dart
+          flutter/macos/Runner/bridge_generated.h
+          flutter/ios/Runner/bridge_generated.h
+  installers:
+    needs: bridge
+    name: ${{ matrix.platform }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - platform: android
+          os: ubuntu-24.04
+          arch: arm64
+          target: aarch64-linux-android
+          triplet: arm64-android
+        - platform: ios
+          os: macos-14
+          arch: arm64
+          target: aarch64-apple-ios
+          triplet: arm64-ios
+        - platform: windows
+          os: windows-2022
+          arch: x64
+          target: x86_64-pc-windows-msvc
+          triplet: x64-windows-static
+        - platform: macos
+          os: macos-15-intel
+          arch: x64
+          target: x86_64-apple-darwin
+          triplet: x64-osx
+        - platform: macos
+          os: macos-14
+          arch: arm64
+          target: aarch64-apple-darwin
+          triplet: arm64-osx
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    - uses: actions/download-artifact@v4
+      with:
+        name: fastdesk-bridge
+        path: .
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        toolchain: ${{ env.RUST_VERSION }}
+        targets: ${{ matrix.target }}
+    - uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ env.FLUTTER_VERSION }}
+        cache: true
+    - name: Patch existing Flutter dropdown compatibility issue
+      run: |-
+        SDK_ROOT=$(dirname "$(dirname "$(command -v flutter)")")
+        git -C "$SDK_ROOT" apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+      shell: bash
+    - name: Linux prerequisites
+      run: |-
+        sudo apt-get update
+        sudo apt-get install -y clang libclang-dev llvm-dev nasm ninja-build pkg-config libgtk-3-dev
+      if: matrix.platform == 'android'
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+      if: matrix.platform == 'android'
+    - uses: nttld/setup-ndk@v1
+      with:
+        ndk-version: r28c
+        add-to-path: true
+      if: matrix.platform == 'android'
+      id: ndk
+    - name: Set Android native toolchain
+      run: |-
+        echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+        echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
+      if: matrix.platform == 'android'
+      env:
+        NDK_PATH: ${{ steps.ndk.outputs.ndk-path }}
+    - name: Apple build prerequisites
+      run: |-
+        brew install yasm pkg-config
+        TC="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr"
+        echo "CC=$TC/bin/clang" >> "$GITHUB_ENV"
+        echo "CXX=$TC/bin/clang++" >> "$GITHUB_ENV"
+        echo "CLANG_PATH=$TC/bin/clang" >> "$GITHUB_ENV"
+        echo "LIBCLANG_PATH=$TC/lib" >> "$GITHUB_ENV"
+        if [[ "$(uname -m)" == x86_64 ]]; then
+          curl --fail --location https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/macosx/nasm-2.16.03-macosx.zip -o "$RUNNER_TEMP/nasm.zip"
+          unzip -q "$RUNNER_TEMP/nasm.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nasm-2.16.03" >> "$GITHUB_PATH"
+        fi
+      if: matrix.platform == 'ios' || matrix.platform == 'macos'
+    - uses: ilammy/msvc-dev-cmd@v1
+      if: matrix.platform == 'windows'
+    - uses: KyleMayes/install-llvm-action@v2
+      with:
+        version: 15.0.6
+      if: matrix.platform == 'windows'
+    - name: Windows build prerequisites
+      run: choco install nasm --version=2.16.03 --allow-downgrade -y --no-progress
+      if: matrix.platform == 'windows'
+    - uses: lukka/run-vcpkg@v11
+      with:
+        vcpkgDirectory: ${{ runner.temp }}/vcpkg
+        vcpkgGitCommitId: ${{ env.VCPKG_COMMIT }}
+        doNotCache: true
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/vcpkg/installed
+        key: fastdesk-native-${{ matrix.os }}-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'res/vcpkg/**',
+          'res/vcpkg-triplets/**') }}
+    - name: Build native dependencies
+      run: |-
+        if [[ "$PLATFORM" == android ]]; then
+          bash flutter/build_android_deps.sh arm64-v8a
+        else
+          "$VCPKG_ROOT/vcpkg" install --triplet "$TRIPLET" --x-install-root="$VCPKG_ROOT/installed"
+        fi
+      shell: bash
+      env:
+        PLATFORM: ${{ matrix.platform }}
+        TRIPLET: ${{ matrix.triplet }}
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: fastdesk-${{ matrix.target }}
+    - name: Restore persistent Android release signing key
+      run: |-
+        python3 - <<'PY'
+        import os, base64
+        from pathlib import Path
+        for name in ("KEYSTORE", "STORE_PASSWORD", "KEY_PASSWORD", "KEY_ALIAS"):
+            if not os.environ[name]:
+                raise SystemExit("Missing persistent Android signing secret: " + name)
+        key = Path(os.environ["RUNNER_TEMP"]) / "fastdesk-release.p12"
+        key.write_bytes(base64.b64decode(os.environ["KEYSTORE"], validate=True))
+        key.chmod(0o600)
+        props = {"storeFile": str(key), "storeType": "PKCS12", "storePassword": os.environ["STORE_PASSWORD"],
+                 "keyPassword": os.environ["KEY_PASSWORD"], "keyAlias": os.environ["KEY_ALIAS"]}
+        Path("flutter/android/key.properties").write_text("".join(k+"="+v+"\n" for k,v in props.items()))
+        PY
+      if: matrix.platform == 'android'
+      env:
+        KEYSTORE: ${{ secrets.FASTDESK_ANDROID_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.FASTDESK_ANDROID_STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.FASTDESK_ANDROID_KEY_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.FASTDESK_ANDROID_KEY_ALIAS }}
+    - name: Build and verify Android APK
+      run: |-
+        cargo install cargo-ndk --version 3.1.2 --locked
+        bash flutter/ndk_arm64.sh
+        mkdir -p flutter/android/app/src/main/jniLibs/arm64-v8a
+        cp target/aarch64-linux-android/release/liblibrustdesk.so flutter/android/app/src/main/jniLibs/arm64-v8a/librustdesk.so
+        cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" flutter/android/app/src/main/jniLibs/arm64-v8a/
+        cd flutter
+        flutter build apk --release --target-platform android-arm64 --build-number="$BUILD_NUMBER"
+        cd ..
+        mkdir -p dist
+        cp flutter/build/app/outputs/flutter-apk/app-release.apk "dist/FastDesk-$VERSION-android-arm64.apk"
+        TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+        "$TOOLS/apksigner" verify --verbose "dist/FastDesk-$VERSION-android-arm64.apk"
+        "$TOOLS/aapt" dump badging "dist/FastDesk-$VERSION-android-arm64.apk" | tee dist/android-package.txt
+        grep -q "package: name='com.carriez.fastdesk'" dist/android-package.txt
+        grep -q "application-label:'FastDesk'" dist/android-package.txt
+      if: matrix.platform == 'android'
+    - name: Build and verify iOS 13-compatible arm64 IPA
+      run: |-
+        bash flutter/build_ios_hwcodec.sh
+        mkdir -p dist
+        cp "构建产物/FastDesk-iOS-arm64-H264-$BUILD_NUMBER-TrollStore.ipa" "dist/FastDesk-$VERSION-ios-arm64-unsigned.ipa"
+        cp "构建产物/FastDesk-iOS-arm64-H264-$BUILD_NUMBER-TrollStore.verification.json" dist/ios-verification.json
+      if: matrix.platform == 'ios'
+    - name: Build and verify macOS app and DMG
+      run: |-
+        export BINDGEN_EXTRA_CLANG_ARGS="-isysroot $(xcrun --sdk macosx --show-sdk-path) -I$VCPKG_ROOT/installed/$(uname -m | sed 's/x86_64/x64/')-osx/include"
+        python3 build.py --flutter --hwcodec --screencapturekit --unix-file-copy-paste
+        APP=flutter/build/macos/Build/Products/Release/FastDesk.app
+        test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = com.carriez.fastdesk
+        bash .github/scripts/sign-macos-app.sh "$APP" - flutter/macos/Runner/Release.entitlements
+        mkdir -p dist "$RUNNER_TEMP/dmg"
+        cp -a "$APP" "$RUNNER_TEMP/dmg/FastDesk.app"
+        ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+        hdiutil create -volname "FastDesk Installer" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "dist/FastDesk-$VERSION-macos-$ARCH.dmg"
+      if: matrix.platform == 'macos'
+      env:
+        ARCH: ${{ matrix.arch }}
+        MACOSX_DEPLOYMENT_TARGET: '12.3'
+    - name: Build Windows app and installer
+      run: |-
+        python build.py --flutter --hwcodec --portable --skip-portable-pack
+        $bundle = "flutter/build/windows/x64/runner/Release"
+        if (!(Test-Path "$bundle/FastDesk.exe")) { throw "FastDesk executable missing" }
+        $product = (Get-Item "$bundle/FastDesk.exe").VersionInfo.ProductName
+        if ($product -ne "FastDesk") { throw "Incorrect executable product: $product" }
+        New-Item -ItemType Directory -Force dist | Out-Null
+        $resource = Get-ChildItem flutter/build/windows -Filter Runner.res -Recurse | Select-Object -First 1
+        if ($resource) { Copy-Item $resource.FullName libs/portable/Runner.res }
+        python -m pip install -r libs/portable/requirements.txt
+        python libs/portable/generate.py -f $bundle -o libs/portable -e "$bundle/FastDesk.exe" --level 6
+        Copy-Item target/release/rustdesk-portable-packer.exe "dist/FastDesk-$env:VERSION-windows-x64-install.exe"
+        Compress-Archive -Path "$bundle/*" -DestinationPath "dist/FastDesk-$env:VERSION-windows-x64-portable.zip"
+      if: matrix.platform == 'windows'
+      shell: pwsh
+    - name: Remove restored Android signing material
+      run: rm -f flutter/android/key.properties "$RUNNER_TEMP/fastdesk-release.p12"
+      if: always() && matrix.platform == 'android'
+    - uses: actions/upload-artifact@v4
+      with:
+        name: FastDesk-${{ matrix.platform }}-${{ matrix.arch }}
+        path: dist/*
+        if-no-files-found: error
+        retention-days: 14
+  release:
+    needs: installers
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: FastDesk-*
+        merge-multiple: true
+        path: dist
+    - name: Validate complete package set and publish
+      run: |-
+        test -s "dist/FastDesk-$VERSION-android-arm64.apk"
+        test -s "dist/FastDesk-$VERSION-ios-arm64-unsigned.ipa"
+        test -s "dist/FastDesk-$VERSION-windows-x64-install.exe"
+        test -s "dist/FastDesk-$VERSION-macos-x64.dmg"
+        test -s "dist/FastDesk-$VERSION-macos-arm64.dmg"
+        cd dist
+        sha256sum *.apk *.ipa *.exe *.zip *.dmg > SHA256SUMS
+        cd ..
+        cat > RELEASE_NOTES.md <<'NOTES'
+        FastDesk 1.5.0 — application identity: com.carriez.fastdesk.
+
+        This RustDesk-based AGPL distribution is a separate app, not an in-place RustDesk update.
+        Android is signed with FastDesk's persistent release key.
+        The unsigned iOS arm64 IPA is verified for iOS 13+ and requires compatible sideloading/signing.
+        macOS apps are ad-hoc signed, not Apple-notarized. Windows installers are not Authenticode-signed.
+        This GitHub prerelease is not an App Store/TestFlight or trusted-store release.
+        The public-server authentication policy is unchanged.
+        All five build jobs must succeed before publication. See SHA256SUMS and verification reports.
+        NOTES
+        if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          echo "Refusing to overwrite an existing release" >&2
+          exit 1
+        fi
+        gh release create "$RELEASE_TAG" dist/* --target "$GITHUB_SHA" --title "FastDesk $VERSION" --notes-file RELEASE_NOTES.md --prerelease --draft
+        gh release edit "$RELEASE_TAG" --draft=false
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ inputs.release_tag }}
+        GH_REPO: ${{ github.repository }}

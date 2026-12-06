@@ -1,3 +1,19 @@
+# FastDesk
+
+FastDesk is this repository's RustDesk-based distribution. The application name is
+`FastDesk` and its Android, iOS, macOS and Linux application identifier is
+`com.carriez.fastdesk` (the Windows Win32 manifest uses the same identity).
+Upstream source, licenses, authorship and protocol/library symbols are preserved.
+
+Downloads: [FastDesk releases](https://github.com/weiguanght/FastDesk/releases).
+Build and signing details: [FastDesk release guide](docs/fastdesk-release.md).
+
+Changing the application identifier creates a separate installation; existing
+RustDesk data, permissions and login sessions are not automatically migrated.
+The official public server's authentication policy still applies.
+
+## Upstream RustDesk documentation and attribution
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#build">Build</a> •

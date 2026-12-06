@@ -22,7 +22,7 @@ def version(value):
 def verify(app):
     root = Path(__file__).resolve().parents[2]
     info = plistlib.loads((app / 'Info.plist').read_bytes())
-    assert info['CFBundleIdentifier'] == 'com.carriez.flutterHbb', info
+    assert info['CFBundleIdentifier'] == 'com.carriez.fastdesk', info
     assert version(info['MinimumOSVersion']) <= (13, 0, 0), info
     runner = app / info['CFBundleExecutable']
     required = set(re.findall(r"['\"](wire_\w+)['\"]", (root / 'flutter/lib/generated_bridge.dart').read_text()))
@@ -70,7 +70,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as directory:
         payload = Path(directory) / 'Payload'
-        app = payload / 'Runner.app'
+        app = payload / 'FastDesk.app'
         shutil.copytree(source, app)
         # Only the package copy is altered; the built app remains intact.
         for path in app.rglob('*'):

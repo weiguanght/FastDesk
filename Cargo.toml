@@ -4,7 +4,8 @@ version = "1.5.0"
 authors = ["rustdesk <info@rustdesk.com>"]
 edition = "2021"
 build= "build.rs"
-description = "RustDesk Remote Desktop"
+description = "FastDesk Remote Desktop"
+repository = "https://github.com/weiguanght/FastDesk"
 default-run = "rustdesk"
 rust-version = "1.75"
 

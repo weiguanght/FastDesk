@@ -43,4 +43,4 @@ unset MACOSX_DEPLOYMENT_TARGET
 "$FLUTTER" build ios --release --no-codesign --build-number="$BUILD_NUMBER" \
     2>&1 | tee "$WORK/flutter-build.log"
 python3 ios/package_hwcodec.py build/ios/iphoneos/Runner.app \
-    "$ROOT/构建产物/RustDesk-iOS-arm64-H264-$BUILD_NUMBER-TrollStore.ipa"
+    "$ROOT/构建产物/FastDesk-iOS-arm64-H264-$BUILD_NUMBER-TrollStore.ipa"
