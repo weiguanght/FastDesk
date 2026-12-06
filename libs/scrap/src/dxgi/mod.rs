@@ -3,6 +3,7 @@ pub mod gdi;
 pub use gdi::CapturerGDI;
 pub mod hdr;
 pub mod mag;
+mod readback;
 
 use winapi::{
     shared::{
@@ -57,6 +58,7 @@ pub struct Capturer {
     duplication: ComPtr<IDXGIOutputDuplication>,
     fastlane: bool,
     surface: ComPtr<IDXGISurface>,
+    readback: readback::ReadbackTexture,
     texture: ComPtr<ID3D11Texture2D>,
     width: usize,
     height: usize,
@@ -175,6 +177,7 @@ impl Capturer {
             fastlane: desc.DesktopImageInSystemMemory == TRUE
                 && desc.ModeDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT,
             surface: ComPtr(ptr::null_mut()),
+            readback: readback::ReadbackTexture::new(),
             texture: ComPtr(ptr::null_mut()),
             width: display.width() as usize,
             height: display.height() as usize,
@@ -490,22 +493,16 @@ impl Capturer {
         texture_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         texture_desc.MiscFlags = 0;
 
-        let mut readable = ptr::null_mut();
-        wrap_hresult((*self.device.0).CreateTexture2D(
-            &mut texture_desc,
-            ptr::null(),
-            &mut readable,
-        ))?;
+        let readable = self.readback.get(self.device.0, &texture_desc)?;
         (*readable).SetEvictionPriority(DXGI_RESOURCE_PRIORITY_MAXIMUM);
-        let readable = ComPtr(readable);
 
         let mut surface = ptr::null_mut();
-        (*readable.0).QueryInterface(
+        (*readable).QueryInterface(
             &IID_IDXGISurface,
             &mut surface as *mut *mut _ as *mut *mut _,
         );
 
-        (*self.context.0).CopyResource(readable.0 as *mut _, source as *mut _);
+        (*self.context.0).CopyResource(readable as *mut _, source as *mut _);
 
         Ok(surface)
     }

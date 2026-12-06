@@ -1154,6 +1154,16 @@ class ImagePaint extends StatelessWidget {
       }
     }
     final adjust = c.getAdjustY();
+    final iosTexture = m.iosTexture;
+    if (isIOS && iosTexture?.active == true && iosTexture?.id != null) {
+      return Positioned(
+        left: c.x,
+        top: c.y + adjust,
+        width: iosTexture!.width * s,
+        height: iosTexture.height * s,
+        child: Texture(textureId: iosTexture.id!, filterQuality: FilterQuality.medium),
+      );
+    }
     final texture = m.androidTexture;
     if (isAndroid && texture?.active == true && texture?.id != null) {
       return Positioned(

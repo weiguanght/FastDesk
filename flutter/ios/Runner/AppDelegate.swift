@@ -4,11 +4,16 @@ import Flutter
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private var pairedIPv6Discovery: PairedIPv6Discovery?
+  private var remoteTexture: FastDeskRemoteTexturePlugin?
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    if fastdesk_ios_texture_enabled() != 0,
+       let registrar = registrar(forPlugin: "FastDeskRemoteTexture") {
+      remoteTexture = FastDeskRemoteTexturePlugin(registrar: registrar)
+    }
     if let registrar = registrar(forPlugin: "PairedIPv6Discovery") {
       pairedIPv6Discovery = PairedIPv6Discovery(messenger: registrar.messenger())
     }

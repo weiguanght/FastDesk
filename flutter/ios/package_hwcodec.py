@@ -29,6 +29,7 @@ def verify(app):
     required.update(['session_get_rgba', 'new_StringList_0', 'new_int_32_list_0',
                      'new_uint_8_list_0', 'free_WireSyncReturn', 'store_dart_post_cobject',
                      'get_dart_object', 'drop_dart_object', 'new_dart_opaque'])
+    required.update(['fastdesk_ios_texture_enabled', 'fastdesk_ios_texture_present'])
     exports = {line.split()[-1].removeprefix('_') for line in output('nm', '-gU', str(runner)).splitlines() if line.split()}
     assert required <= exports, f'Missing native APIs: {required - exports}'
     symbols = output('nm', str(runner))
@@ -57,7 +58,8 @@ def verify(app):
         assert not minimum or version(minimum) <= (13, 0, 0), path
     return {'build': info['CFBundleVersion'], 'native_runtime_api_count': len(required),
             'runner_sha256': hashlib.sha256(runner.read_bytes()).hexdigest(),
-            'hardware_path_present': True, 'device_test_completed': False, 'binaries': binaries}
+            'hardware_path_present': True, 'native_texture_path_present': True,
+            'device_test_completed': False, 'binaries': binaries}
 
 
 def main():

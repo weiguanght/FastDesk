@@ -25,6 +25,7 @@ import 'package:flutter_hbb/models/user_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/models/desktop_render_texture.dart';
 import 'package:flutter_hbb/models/android_render_texture.dart';
+import 'package:flutter_hbb/models/ios_render_texture.dart';
 import 'package:flutter_hbb/models/terminal_model.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
@@ -453,6 +454,9 @@ class FfiModel with ChangeNotifier {
         _handleUseTextureRender(evt, sessionId, peerId);
       } else if (name == 'android_texture_frame' && isAndroid) {
         await parent.target?.imageModel.onAndroidTextureFrame(evt);
+        await parent.target?.onEvent2UIRgba();
+      } else if (name == 'ios_texture_frame' && isIOS) {
+        await parent.target?.imageModel.onIosTextureFrame(evt);
         await parent.target?.onEvent2UIRgba();
       } else if (name == "selected_files") {
         if (isWeb) {
@@ -1918,13 +1922,15 @@ class ImageModel with ChangeNotifier {
   ui.Image? _image;
   AndroidRenderTexture? androidTexture;
   bool _androidTextureTried = false;
+  IosRenderTexture? iosTexture;
+  bool _iosTextureTried = false;
   int _probeSinceUs = 0;
   int _probeFrames = 0;
   int _probeDecodeUs = 0;
   int _probeUpdateUs = 0;
 
   ui.Image? get image => _image;
-  bool get hasImage => _image != null || androidTexture?.active == true;
+  bool get hasImage => _image != null || androidTexture?.active == true || iosTexture?.active == true;
 
   String id = '';
 
@@ -1969,6 +1975,13 @@ class ImageModel with ChangeNotifier {
 
   onRgba(int display, Uint8List rgba) async {
     try {
+      if (isIOS && iosTexture != null && iosTexture!.display != display) {
+        await disposeIosTexture();
+        _iosTextureTried = false;
+      }
+      if (isIOS && iosTexture?.active == true) {
+        await disposeIosTexture();
+      }
       if (isAndroid && androidTexture != null && androidTexture!.display != display) {
         await disposeAndroidTexture();
         _androidTextureTried = false;
@@ -1980,6 +1993,10 @@ class ImageModel with ChangeNotifier {
       if (isAndroid && !_androidTextureTried && parent.target?.closed == false) {
         _androidTextureTried = true;
         androidTexture = AndroidRenderTexture(sessionId.toString(), display);
+      }
+      if (isIOS && !_iosTextureTried && parent.target?.closed == false) {
+        _iosTextureTried = true;
+        iosTexture = IosRenderTexture(sessionId.toString(), display);
       }
     } catch (e) {
       debugPrint('onRgba error: $e');
@@ -2004,6 +2021,26 @@ class ImageModel with ChangeNotifier {
   Future<void> disposeAndroidTexture() async {
     final texture = androidTexture;
     androidTexture = null;
+    await texture?.dispose();
+  }
+
+  Future<void> onIosTextureFrame(Map<String, dynamic> event) async {
+    final texture = iosTexture;
+    if (texture == null || event['display'] != texture.display.toString()) return;
+    await texture.ready;
+    if (iosTexture != texture) return;
+    final changed = texture.update(int.tryParse(event['width'] ?? '') ?? 0,
+        int.tryParse(event['height'] ?? '') ?? 0);
+    if (changed) {
+      _image?.dispose();
+      _image = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> disposeIosTexture() async {
+    final texture = iosTexture;
+    iosTexture = null;
     await texture?.dispose();
   }
 
@@ -2078,6 +2115,11 @@ class ImageModel with ChangeNotifier {
 
   // mobile only
   double get maxScale {
+    final ios = iosTexture;
+    if (isIOS && ios?.active == true) {
+      final size = parent.target!.canvasModel.getSize();
+      return max(1.5, max(size.width / ios!.width, size.height / ios.height));
+    }
     final texture = androidTexture;
     if (texture?.active == true) {
       final size = parent.target!.canvasModel.getSize();
@@ -2092,6 +2134,11 @@ class ImageModel with ChangeNotifier {
 
   // mobile only
   double get minScale {
+    final ios = iosTexture;
+    if (isIOS && ios?.active == true) {
+      final size = parent.target!.canvasModel.getSize();
+      return min(size.width / ios!.width, size.height / ios.height) / 1.5;
+    }
     final texture = androidTexture;
     if (texture?.active == true) {
       final size = parent.target!.canvasModel.getSize();
@@ -2118,6 +2165,10 @@ class ImageModel with ChangeNotifier {
   }
 
   void disposeImage() {
+    if (isIOS) {
+      unawaited(disposeIosTexture());
+      _iosTextureTried = false;
+    }
     if (isAndroid) {
       unawaited(disposeAndroidTexture());
       _androidTextureTried = false;
@@ -4463,6 +4514,10 @@ class FFI {
           ffiModel.pi.currentDisplay);
     }
     imageModel.callbacksOnFirstImage.clear();
+    if (isIOS) {
+      await imageModel.disposeIosTexture();
+      imageModel._iosTextureTried = false;
+    }
     if (isAndroid) {
       await imageModel.disposeAndroidTexture();
       imageModel._androidTextureTried = false;
