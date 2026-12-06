@@ -107,7 +107,7 @@ jobs:
           target: aarch64-linux-android
           triplet: arm64-android
         - platform: ios
-          os: macos-14
+          os: macos-15
           arch: arm64
           target: aarch64-apple-ios
           triplet: arm64-ios
@@ -122,7 +122,7 @@ jobs:
           target: x86_64-apple-darwin
           triplet: x64-osx
         - platform: macos
-          os: macos-14
+          os: macos-15
           arch: arm64
           target: aarch64-apple-darwin
           triplet: arm64-osx
