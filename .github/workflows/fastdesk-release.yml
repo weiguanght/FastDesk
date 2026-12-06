@@ -48,6 +48,7 @@ jobs:
         assert os.environ["RELEASE_TAG"] == "fastdesk-v" + os.environ["VERSION"]
         assert tomllib.load(open("Cargo.toml", "rb"))["package"]["version"] == os.environ["VERSION"]
         PY
+        mkdir -p target
         python3 -m unittest test_build_macos.py
       env:
         RELEASE_TAG: ${{ inputs.release_tag }}
