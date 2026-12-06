@@ -201,13 +201,17 @@ jobs:
         vcpkgDirectory: ${{ runner.temp }}/vcpkg
         vcpkgGitCommitId: ${{ env.VCPKG_COMMIT }}
         doNotCache: true
-    - uses: actions/cache@v4
+    - uses: actions/cache/restore@v4
+      id: native-cache
       with:
         path: ${{ runner.temp }}/vcpkg/installed
         key: fastdesk-native-${{ matrix.os }}-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'res/vcpkg/**',
           'res/vcpkg-triplets/**') }}
     - name: Build native dependencies
       run: |-
+        if [[ "$PLATFORM" == ios || "$PLATFORM" == macos ]]; then
+          export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+        fi
         if [[ "$PLATFORM" == android ]]; then
           bash flutter/build_android_deps.sh arm64-v8a
         else
@@ -217,9 +221,15 @@ jobs:
       env:
         PLATFORM: ${{ matrix.platform }}
         TRIPLET: ${{ matrix.triplet }}
+    - uses: actions/cache/save@v4
+      if: steps.native-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ runner.temp }}/vcpkg/installed
+        key: ${{ steps.native-cache.outputs.cache-primary-key }}
     - uses: Swatinem/rust-cache@v2
       with:
         key: fastdesk-${{ matrix.target }}
+        cache-on-failure: true
     - name: Restore persistent Android release signing key
       run: |-
         python3 - <<'PY'
