@@ -78,6 +78,7 @@ final class FastDeskRemoteTexturePlugin {
   private var entries: [String: RemoteTexture] = [:]
 
   init(registrar: FlutterPluginRegistrar) {
+    fastdesk_ios_register_texture_present(fastdeskIosTexturePresent)
     registry = registrar.textures()
     channel = FlutterMethodChannel(name: "fastdesk/ios_texture", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in

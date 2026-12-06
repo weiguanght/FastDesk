@@ -45,8 +45,10 @@ already engine-owned buffers are not modified.
 Creation, close-during-creation, size changes and session close are local to the
 new renderer. Missing textures and failed native allocation preserve the old
 image fallback. Without the Cargo feature the native plugin is not registered.
-`flutter/build_ios_hwcodec.sh` enables it; package verification checks both
-native texture entry points. iOS 13 targets and arm64 packaging are unchanged.
+`flutter/build_ios_hwcodec.sh` enables it; package verification checks the native
+texture APIs and Rust rendering hook. The app registers one immutable C callback
+so the Rust cdylib does not depend on a Swift symbol in the final executable.
+iOS 13 targets and arm64 packaging are unchanged.
 
 The decoder still outputs RAM pixels and converts YUV -> BGRA. This is not
 direct VideoToolbox pixel-buffer output and is not zero-copy.

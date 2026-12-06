@@ -17,7 +17,7 @@ pub mod macos;
 #[cfg(target_os = "macos")]
 pub mod delegate;
 
-#[cfg(all(target_os = "ios", feature = "ios-native-texture"))]
+#[cfg(target_os = "ios")]
 pub mod ios_texture;
 
 #[cfg(target_os = "ios")]

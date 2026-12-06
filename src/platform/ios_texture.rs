@@ -1,18 +1,23 @@
 use scrap::{ImageFormat, ImageRgb};
-use std::{ffi::CString, os::raw::c_char};
+use std::{ffi::CString, os::raw::c_char, sync::OnceLock};
 
-extern "C" {
-    fn fastdesk_ios_texture_present(
-        key: *const c_char,
-        pixels: *const u8,
-        length: usize,
-        width: i32,
-        height: i32,
-        stride: i32,
-    ) -> i32;
+type PresentCallback = unsafe extern "C" fn(*const c_char, *const u8, isize, i32, i32, i32) -> i32;
+
+static PRESENT: OnceLock<PresentCallback> = OnceLock::new();
+
+// Register the app's immutable C callback instead of linking the Rust cdylib
+// against a Swift symbol that only exists in the final Runner executable.
+#[no_mangle]
+pub extern "C" fn fastdesk_ios_register_texture_present(callback: Option<PresentCallback>) {
+    if let Some(callback) = callback {
+        PRESENT.get_or_init(|| callback);
+    }
 }
 
 pub fn present(key: &str, rgb: &ImageRgb) -> i32 {
+    let Some(callback) = PRESENT.get() else {
+        return -1;
+    };
     if !matches!(rgb.fmt(), ImageFormat::ARGB) || rgb.w == 0 || rgb.h == 0 {
         return -1;
     }
@@ -38,10 +43,10 @@ pub fn present(key: &str, rgb: &ImageRgb) -> i32 {
         return -1;
     };
     unsafe {
-        fastdesk_ios_texture_present(
+        callback(
             key.as_ptr(),
             rgb.raw.as_ptr(),
-            rgb.raw.len(),
+            rgb.raw.len() as isize,
             rgb.w as _,
             rgb.h as _,
             stride as _,
