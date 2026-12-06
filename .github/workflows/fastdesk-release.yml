@@ -215,20 +215,21 @@ jobs:
           'res/vcpkg-triplets/**') }}
     - name: Build native dependencies
       run: |-
-        if [[ "$PLATFORM" == windows ]]; then
+        if [[ "$FASTDESK_BUILD_PLATFORM" == windows ]]; then
           export VCPKG_DEFAULT_HOST_TRIPLET="$TRIPLET"
         fi
-        if [[ "$PLATFORM" == ios || "$PLATFORM" == macos ]]; then
+        if [[ "$FASTDESK_BUILD_PLATFORM" == ios || "$FASTDESK_BUILD_PLATFORM" == macos ]]; then
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
         fi
-        if [[ "$PLATFORM" == android ]]; then
+        if [[ "$FASTDESK_BUILD_PLATFORM" == android ]]; then
           bash flutter/build_android_deps.sh arm64-v8a
         else
           "$VCPKG_ROOT/vcpkg" install --triplet "$TRIPLET" --x-install-root="$VCPKG_ROOT/installed"
         fi
+        test -s "$VCPKG_ROOT/installed/$TRIPLET/include/libavutil/attributes.h"
       shell: bash
       env:
-        PLATFORM: ${{ matrix.platform }}
+        FASTDESK_BUILD_PLATFORM: ${{ matrix.platform }}
         TRIPLET: ${{ matrix.triplet }}
     - uses: actions/cache/save@v4
       if: steps.native-cache.outputs.cache-hit != 'true'
