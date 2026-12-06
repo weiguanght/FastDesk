@@ -130,6 +130,14 @@ pub extern "system" fn Java_ffi_FFI_onVideoFrameUpdate(
     let jb = JByteBuffer::from(buffer);
     if let Ok(data) = env.get_direct_buffer_address(&jb) {
         if let Ok(len) = env.get_direct_buffer_capacity(&jb) {
+            #[cfg(feature = "android-owned-capture")]
+            {
+                crate::android::capture::submit(unsafe {
+                    std::slice::from_raw_parts(data, len)
+                });
+                return;
+            }
+            #[cfg(not(feature = "android-owned-capture"))]
             VIDEO_RAW.lock().unwrap().update(data, len);
         }
     }
@@ -182,6 +190,8 @@ pub extern "system" fn Java_ffi_FFI_setFrameRawEnable(
         let name: String = name.into();
         let value = value.eq(&1);
         if name.eq("video") {
+            #[cfg(feature = "android-owned-capture")]
+            crate::android::capture::set_enabled(value);
             VIDEO_RAW.lock().unwrap().set_enable(value);
         } else if name.eq("audio") {
             AUDIO_RAW.lock().unwrap().set_enable(value);

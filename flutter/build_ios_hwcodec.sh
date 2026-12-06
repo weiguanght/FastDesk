@@ -22,7 +22,7 @@ export HOST_CXXFLAGS="${HOST_CXXFLAGS:+$HOST_CXXFLAGS }-isysroot $MAC_SDK"
 export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="--target=arm64-apple-ios13.0 -isysroot $IOS_SDK -I$VCPKG_ROOT/installed/arm64-ios/include"
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 
-cargo build --locked --features flutter,hwcodec --release \
+cargo build --locked --features flutter,hwcodec,ios-native-texture --release \
     --target aarch64-apple-ios --lib 2>&1 | tee "$WORK/native-build.log"
 LIB="$ROOT/target/aarch64-apple-ios/release/liblibrustdesk.a"
 [[ $(lipo -archs "$LIB") == arm64 ]]

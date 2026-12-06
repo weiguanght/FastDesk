@@ -17,6 +17,15 @@ pub mod macos;
 #[cfg(target_os = "macos")]
 pub mod delegate;
 
+#[cfg(target_os = "ios")]
+pub mod ios_texture;
+
+#[cfg(target_os = "ios")]
+#[no_mangle]
+pub extern "C" fn fastdesk_ios_texture_enabled() -> u8 {
+    u8::from(cfg!(feature = "ios-native-texture"))
+}
+
 #[cfg(target_os = "linux")]
 pub mod linux;
 

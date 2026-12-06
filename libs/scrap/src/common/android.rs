@@ -12,7 +12,11 @@ lazy_static! {
 
 pub struct Capturer {
     display: Display,
+    #[cfg(feature = "android-owned-capture")]
+    owned_frame: Option<std::sync::Arc<Vec<u8>>>,
+    #[cfg(not(feature = "android-owned-capture"))]
     rgba: Vec<u8>,
+    #[cfg(not(feature = "android-owned-capture"))]
     saved_raw_data: Vec<u8>, // for faster compare and copy
 }
 
@@ -20,7 +24,11 @@ impl Capturer {
     pub fn new(display: Display) -> io::Result<Capturer> {
         Ok(Capturer {
             display,
+            #[cfg(feature = "android-owned-capture")]
+            owned_frame: None,
+            #[cfg(not(feature = "android-owned-capture"))]
             rgba: Vec::new(),
+            #[cfg(not(feature = "android-owned-capture"))]
             saved_raw_data: Vec::new(),
         })
     }
@@ -36,6 +44,17 @@ impl Capturer {
 
 impl crate::TraitCapturer for Capturer {
     fn frame<'a>(&'a mut self, _timeout: Duration) -> io::Result<Frame<'a>> {
+        #[cfg(feature = "android-owned-capture")]
+        {
+            self.owned_frame = crate::android::capture::take();
+            return match &self.owned_frame {
+                Some(pixels) => Ok(Frame::PixelBuffer(PixelBuffer::new(
+                    pixels.as_slice(), self.width(), self.height(),
+                ))),
+                None => Err(io::ErrorKind::WouldBlock.into()),
+            };
+        }
+        #[cfg(not(feature = "android-owned-capture"))]
         if get_video_raw(&mut self.rgba, &mut self.saved_raw_data).is_some() {
             Ok(Frame::PixelBuffer(PixelBuffer::new(
                 &self.rgba,

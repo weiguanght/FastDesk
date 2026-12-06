@@ -16,7 +16,13 @@ Rebranding does not bypass official public-server authentication.
 
 Run **FastDesk installers and release** (`fastdesk-release.yml`) from `master`.
 Default release tag: `fastdesk-v1.5.0`; mobile build number: `1`.
-Set `publish=false` for a build-only run.
+Validation defaults to `platform=windows`, `publish=false`: only one Windows
+installer job runs. Choose `android`, `ios` or `macos` for platform-specific
+validation. macOS includes both architectures. Bridge dependencies are cached
+to avoid rebuilding unchanged Rust dependencies on every iteration.
+
+For a complete release explicitly choose `platform=all`, `publish=true`.
+Partial builds are rejected before compilation if publication is requested.
 
 | Platform | Artifacts |
 | --- | --- |

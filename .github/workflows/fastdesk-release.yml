@@ -2,6 +2,17 @@ name: FastDesk installers and release
 'on':
   workflow_dispatch:
     inputs:
+      platform:
+        description: Platform to validate (all required for publication)
+        type: choice
+        options:
+        - windows
+        - android
+        - ios
+        - macos
+        - all
+        default: windows
+        required: true
       release_tag:
         description: GitHub release tag
         type: string
@@ -15,7 +26,7 @@ name: FastDesk installers and release
       publish:
         description: Publish all verified installers to GitHub Releases
         type: boolean
-        default: true
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -36,10 +47,20 @@ jobs:
   bridge:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      matrix: ${{ steps.platforms.outputs.matrix }}
     steps:
     - uses: actions/checkout@v4
       with:
         submodules: recursive
+    - name: Select requested platform jobs
+      id: platforms
+      run: |-
+        python3 .github/scripts/test_fastdesk_platforms.py
+        echo "matrix=$(python3 .github/scripts/fastdesk_platforms.py "$BUILD_PLATFORM" "$PUBLISH")" >> "$GITHUB_OUTPUT"
+      env:
+        BUILD_PLATFORM: ${{ inputs.platform }}
+        PUBLISH: ${{ inputs.publish }}
     - name: Validate release inputs and source
       run: |-
         python3 - <<'PY'
@@ -60,6 +81,10 @@ jobs:
       with:
         toolchain: ${{ env.RUST_VERSION }}
         components: rustfmt
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: fastdesk-bridge
+        cache-on-failure: true
     - uses: subosito/flutter-action@v2
       with:
         flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -79,8 +104,10 @@ jobs:
         cd ..
         flutter_rust_bridge_codegen --rust-input src/flutter_ffi.rs --dart-output flutter/lib/generated_bridge.dart --c-output flutter/macos/Runner/bridge_generated.h
         cp flutter/macos/Runner/bridge_generated.h flutter/ios/Runner/bridge_generated.h
+        rustc --edition=2021 --test libs/scrap/src/android/capture.rs -o target/android-capture-tests
+        target/android-capture-tests
         cd flutter
-        flutter test test/android_render_texture_test.dart
+        flutter test test/android_render_texture_test.dart test/ios_render_texture_test.dart
     - uses: actions/upload-artifact@v4
       with:
         name: fastdesk-bridge
@@ -99,33 +126,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix:
-        include:
-        - platform: android
-          os: ubuntu-24.04
-          arch: arm64
-          target: aarch64-linux-android
-          triplet: arm64-android
-        - platform: ios
-          os: macos-15
-          arch: arm64
-          target: aarch64-apple-ios
-          triplet: arm64-ios
-        - platform: windows
-          os: windows-2022
-          arch: x64
-          target: x86_64-pc-windows-msvc
-          triplet: x64-windows-static
-        - platform: macos
-          os: macos-15-intel
-          arch: x64
-          target: x86_64-apple-darwin
-          triplet: x64-osx
-        - platform: macos
-          os: macos-15
-          arch: arm64
-          target: aarch64-apple-darwin
-          triplet: arm64-osx
+      matrix: ${{ fromJSON(needs.bridge.outputs.matrix) }}
     steps:
     - uses: actions/checkout@v4
       with:
@@ -283,6 +284,9 @@ jobs:
       if: matrix.platform == 'android'
     - name: Build and verify iOS 13-compatible arm64 IPA
       run: |-
+        mkdir -p target/cross-platform-video
+        xcrun swiftc flutter/ios/Runner/RemotePixelBuffer.swift flutter/ios/tests/RemotePixelBufferTests.swift -o target/cross-platform-video/ios-pixelbuffer-tests
+        target/cross-platform-video/ios-pixelbuffer-tests
         bash flutter/build_ios_hwcodec.sh
         mkdir -p dist
         cp "构建产物/FastDesk-iOS-arm64-H264-$BUILD_NUMBER-TrollStore.ipa" "dist/FastDesk-$VERSION-ios-arm64-unsigned.ipa"
@@ -305,7 +309,9 @@ jobs:
         MACOSX_DEPLOYMENT_TARGET: '12.3'
     - name: Build Windows app and installer
       run: |-
-        python build.py --flutter --hwcodec --portable --skip-portable-pack
+        python build.py --flutter --hwcodec --vram --portable --skip-portable-pack
+        cargo test --locked --release -p scrap --features hwcodec,vram --lib dxgi::readback::tests
+        if ($LASTEXITCODE -ne 0) { throw "D3D11 readback regression tests failed" }
         $bundle = "flutter/build/windows/x64/runner/Release"
         if (!(Test-Path "$bundle/FastDesk.exe")) { throw "FastDesk executable missing" }
         $product = (Get-Item "$bundle/FastDesk.exe").VersionInfo.ProductName

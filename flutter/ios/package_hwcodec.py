@@ -29,12 +29,15 @@ def verify(app):
     required.update(['session_get_rgba', 'new_StringList_0', 'new_int_32_list_0',
                      'new_uint_8_list_0', 'free_WireSyncReturn', 'store_dart_post_cobject',
                      'get_dart_object', 'drop_dart_object', 'new_dart_opaque'])
+    required.update(['fastdesk_ios_texture_enabled', 'fastdesk_ios_texture_present',
+                     'fastdesk_ios_register_texture_present'])
     exports = {line.split()[-1].removeprefix('_') for line in output('nm', '-gU', str(runner)).splitlines() if line.split()}
     assert required <= exports, f'Missing native APIs: {required - exports}'
     symbols = output('nm', str(runner))
     assert '_ff_h264_videotoolbox_hwaccel' in symbols, 'H.264 FFmpeg hardware path missing'
     assert '_VTIsHardwareDecodeSupported' in symbols, 'iOS hardware probe missing'
     assert b'iOS VideoToolbox ' in runner.read_bytes(), 'iOS-specific probe missing'
+    assert b'ios_texture_frame' in runner.read_bytes(), 'Rust native texture rendering hook missing'
     binaries = []
     for path in app.rglob('*'):
         if not path.is_file():
@@ -57,7 +60,8 @@ def verify(app):
         assert not minimum or version(minimum) <= (13, 0, 0), path
     return {'build': info['CFBundleVersion'], 'native_runtime_api_count': len(required),
             'runner_sha256': hashlib.sha256(runner.read_bytes()).hexdigest(),
-            'hardware_path_present': True, 'device_test_completed': False, 'binaries': binaries}
+            'hardware_path_present': True, 'native_texture_path_present': True,
+            'device_test_completed': False, 'binaries': binaries}
 
 
 def main():
