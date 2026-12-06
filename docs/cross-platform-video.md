@@ -60,7 +60,9 @@ Android/iOS texture lifecycle tests, real CoreVideo pixel/ownership tests and
 Windows D3D11 tests. Installer builds verify compilation and packaging, not
 physical-device performance. Sustained dynamic-screen tests on Windows and
 Android hosts and iOS phones are needed before reporting FPS/latency gains.
-Build-only runs use `publish=false` and do not update the published 1.5.0 release.
+Build-only runs default to `platform=windows`, `publish=false`, and do not update
+the published 1.5.0 release. Iteration builds select only the affected platform;
+full builds are reserved for final cross-platform acceptance/publication.
 
 Network transport, packet queues, codec negotiation, shared decoding, VideoQoS,
 Android receiving and macOS video paths are unchanged. Linux has no new
