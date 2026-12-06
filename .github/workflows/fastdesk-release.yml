@@ -315,6 +315,12 @@ jobs:
         if ($resource) { Copy-Item $resource.FullName libs/portable/Runner.res }
         python -m pip install -r libs/portable/requirements.txt
         python libs/portable/generate.py -f $bundle -o libs/portable -e "$bundle/FastDesk.exe" --level 6
+        $installer = "target/release/rustdesk-portable-packer.exe"
+        if ((Get-Item $installer).VersionInfo.ProductName -ne "FastDesk") { throw "Incorrect installer product name" }
+        & mt.exe "-inputresource:$installer;#1" "-out:dist/windows-installer.manifest.xml"
+        if ($LASTEXITCODE -ne 0) { throw "Installer manifest extraction failed" }
+        python -c "import xml.etree.ElementTree as ET; assert ET.parse('dist/windows-installer.manifest.xml').getroot().find('{urn:schemas-microsoft-com:asm.v1}assemblyIdentity').get('name') == 'com.carriez.fastdesk'"
+        if ($LASTEXITCODE -ne 0) { throw "Incorrect installer identity" }
         Copy-Item target/release/rustdesk-portable-packer.exe "dist/FastDesk-$env:VERSION-windows-x64-install.exe"
         Compress-Archive -Path "$bundle/*" -DestinationPath "dist/FastDesk-$env:VERSION-windows-x64-portable.zip"
       if: matrix.platform == 'windows'
