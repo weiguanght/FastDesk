@@ -311,8 +311,6 @@ jobs:
         $product = (Get-Item "$bundle/FastDesk.exe").VersionInfo.ProductName
         if ($product -ne "FastDesk") { throw "Incorrect executable product: $product" }
         New-Item -ItemType Directory -Force dist | Out-Null
-        $resource = Get-ChildItem flutter/build/windows -Filter Runner.res -Recurse | Select-Object -First 1
-        if ($resource) { Copy-Item $resource.FullName libs/portable/Runner.res }
         python -m pip install -r libs/portable/requirements.txt
         python libs/portable/generate.py -f $bundle -o libs/portable -e "$bundle/FastDesk.exe" --level 6
         $installer = "target/release/rustdesk-portable-packer.exe"
