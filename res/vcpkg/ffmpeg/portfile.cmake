@@ -181,8 +181,8 @@ elseif(VCPKG_TARGET_IS_IOS)
 --disable-encoders \
 --enable-videotoolbox \
 --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox \
---extra-cflags=\"-arch arm64 -mios-version-min=8.0 -fembed-bitcode\" \
---extra-ldflags=\"-arch arm64 -mios-version-min=8.0 -fembed-bitcode\" \
+--extra-cflags=\"-arch arm64 -mios-version-min=13.0 -fembed-bitcode\" \
+--extra-ldflags=\"-arch arm64 -mios-version-min=13.0 -fembed-bitcode\" \
 ")
 elseif(VCPKG_CMAKE_SYSTEM_NAME STREQUAL "Android")
     string(APPEND OPTIONS "\
