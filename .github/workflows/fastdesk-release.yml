@@ -257,6 +257,8 @@ jobs:
         KEY_ALIAS: ${{ secrets.FASTDESK_ANDROID_KEY_ALIAS }}
     - name: Build and verify Android APK
       run: |-
+        mkdir -p "$HOME/.gradle"
+        printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' 'org.gradle.workers.max=2' >> "$HOME/.gradle/gradle.properties"
         cargo install cargo-ndk --version 3.1.2 --locked
         bash flutter/ndk_arm64.sh
         mkdir -p flutter/android/app/src/main/jniLibs/arm64-v8a
