@@ -210,6 +210,9 @@ jobs:
           'res/vcpkg-triplets/**') }}
     - name: Build native dependencies
       run: |-
+        if [[ "$PLATFORM" == windows ]]; then
+          export VCPKG_DEFAULT_HOST_TRIPLET="$TRIPLET"
+        fi
         if [[ "$PLATFORM" == ios || "$PLATFORM" == macos ]]; then
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
         fi
