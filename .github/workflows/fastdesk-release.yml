@@ -175,7 +175,7 @@ jobs:
         NDK_PATH: ${{ steps.ndk.outputs.ndk-path }}
     - name: Apple build prerequisites
       run: |-
-        brew install yasm pkg-config
+        brew install nasm yasm pkg-config
         TC="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr"
         echo "CC=$TC/bin/clang" >> "$GITHUB_ENV"
         echo "CXX=$TC/bin/clang++" >> "$GITHUB_ENV"
