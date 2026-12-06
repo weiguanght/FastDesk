@@ -148,7 +148,12 @@ jobs:
     - name: Patch existing Flutter dropdown compatibility issue
       run: |-
         SDK_ROOT=$(dirname "$(dirname "$(command -v flutter)")")
-        git -C "$SDK_ROOT" apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+        PATCH="$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+        if git -C "$SDK_ROOT" apply --check "$PATCH"; then
+          git -C "$SDK_ROOT" apply "$PATCH"
+        else
+          git -C "$SDK_ROOT" apply --reverse --check "$PATCH"
+        fi
       shell: bash
     - name: Linux prerequisites
       run: |-
