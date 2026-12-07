@@ -1078,25 +1078,15 @@ impl Connection {
                     }
                 }
                 Some((instant, value)) = rx_video.recv() => {
-                    #[cfg(windows)]
-                    use crate::platform::windows_video_trace;
-                    #[cfg(windows)]
-                    windows_video_trace::server_queue_wait(instant.into_std());
                     if !conn.video_ack_required {
                         if let Some(message::Union::VideoFrame(vf)) = &value.union {
                             video_service::notify_video_frame_fetched(vf.display as usize, id, Some(instant.into()));
                         }
                     }
-                    #[cfg(windows)]
-                    let mut send_trace = windows_video_trace::Timer::new(windows_video_trace::Stage::Send);
                     if let Err(err) = conn.stream.send(&value as &Message).await {
-                        #[cfg(windows)]
-                        send_trace.finish();
                         conn.on_close(&err.to_string(), false).await;
                         break;
                     }
-                    #[cfg(windows)]
-                    send_trace.finish();
                 },
                 Some((instant, value)) = rx.recv() => {
                     let latency = instant.elapsed().as_millis() as i64;

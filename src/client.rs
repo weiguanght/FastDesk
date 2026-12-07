@@ -4040,8 +4040,6 @@ pub fn start_video_thread<F, T>(
     F: 'static + FnMut(usize, &mut scrap::ImageRgb, *mut c_void, bool) + Send,
     T: InvokeUiSession,
 {
-    #[cfg(windows)]
-    use crate::platform::windows_video_trace;
     let mut video_callback = video_callback;
     let mut last_chroma = None;
     let is_view_camera = session.is_view_camera();
@@ -4099,24 +4097,16 @@ pub fn start_video_thread<F, T>(
                             let mut pixelbuffer = true;
                             let mut tmp_chroma = None;
                             let format_changed = handler.decoder.format() != format;
-                            #[cfg(windows)]
-                            let mut decode_trace = windows_video_trace::Timer::new(windows_video_trace::Stage::Decode);
                             match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
                                 Ok(true) => {
-                                    #[cfg(windows)]
-                                    decode_trace.finish_with_queue(|| video_queue.read().unwrap().len());
                                     #[cfg(any(target_os = "ios", target_os = "android"))]
                                     let decoded_at = std::time::Instant::now();
-                                    #[cfg(windows)]
-                                    let mut ui_trace = windows_video_trace::Timer::new(windows_video_trace::Stage::UiHandoff);
                                     video_callback(
                                         display,
                                         &mut handler.rgb,
                                         handler.texture.texture,
                                         pixelbuffer,
                                     );
-                                    #[cfg(windows)]
-                                    ui_trace.finish();
                                     #[cfg(any(target_os = "ios", target_os = "android"))]
                                     {
                                         probe_frames += 1;
@@ -4161,8 +4151,6 @@ pub fn start_video_thread<F, T>(
                                     );
                                 }
                                 Err(e) => {
-                                    #[cfg(windows)]
-                                    decode_trace.finish_with_queue(|| video_queue.read().unwrap().len());
                                     // This is a simple workaround.
                                     //
                                     // I only see the following error:
