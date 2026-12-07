@@ -310,6 +310,13 @@ jobs:
     - name: Build Windows app and installer
       run: |-
         python build.py --flutter --hwcodec --vram --portable --skip-portable-pack
+        if ($LASTEXITCODE -ne 0) { throw "Windows app build failed" }
+        python .github/scripts/test_windows_gpu_query.py
+        if ($LASTEXITCODE -ne 0) { throw "GPU Query regression checks failed" }
+        rustc --edition=2021 --test src/platform/windows_video_trace/stats.rs -o target/windows-video-trace-tests.exe
+        if ($LASTEXITCODE -ne 0) { throw "Windows trace tests failed to compile" }
+        & ./target/windows-video-trace-tests.exe
+        if ($LASTEXITCODE -ne 0) { throw "Windows trace statistics tests failed" }
         cargo test --locked --release -p scrap --features hwcodec,vram --lib dxgi::readback::tests
         if ($LASTEXITCODE -ne 0) { throw "D3D11 readback regression tests failed" }
         $bundle = "flutter/build/windows/x64/runner/Release"
