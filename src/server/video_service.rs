@@ -599,6 +599,8 @@ fn get_capturer(
 }
 
 fn run(vs: VideoService) -> ResultType<()> {
+    #[cfg(windows)]
+    use crate::platform::windows_video_trace;
     let mut _raii = Raii::new(vs.idx, vs.sp.name());
     // Wayland only support one video capturer for now. It is ok to call ensure_inited() here.
     //
@@ -818,8 +820,12 @@ fn run(vs: VideoService) -> ResultType<()> {
         let ms = (time.as_secs() * 1000 + time.subsec_millis() as u64) as i64;
         #[cfg(target_os = "macos")]
         let capture_started = Instant::now();
+        #[cfg(windows)]
+        let mut capture_trace = windows_video_trace::Timer::new(windows_video_trace::Stage::Capture);
         let res = match c.frame(spf) {
             Ok(frame) => {
+                #[cfg(windows)]
+                capture_trace.finish();
                 #[cfg(target_os = "macos")]
                 let capture_us = capture_started.elapsed().as_micros();
                 repeat_encode_counter = 0;
@@ -873,10 +879,14 @@ fn run(vs: VideoService) -> ResultType<()> {
                         }
                     }
 
+                    #[cfg(windows)]
+                    let mut convert_trace = windows_video_trace::Timer::new(windows_video_trace::Stage::Convert);
                     #[cfg(target_os = "macos")]
                     let frame = scrap::macos_frame_to_yuv(frame, encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
                     #[cfg(not(target_os = "macos"))]
                     let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
+                    #[cfg(windows)]
+                    convert_trace.finish();
                     #[cfg(target_os = "macos")]
                     let converted_at = Instant::now();
                     let send_conn_ids = handle_one_frame(
@@ -918,6 +928,8 @@ fn run(vs: VideoService) -> ResultType<()> {
                 Ok(())
             }
             Err(err) => {
+                #[cfg(windows)]
+                capture_trace.finish();
                 #[cfg(target_os = "macos")]
                 if err.kind() == WouldBlock {
                     probe_empty += 1;
@@ -1334,6 +1346,8 @@ fn handle_one_frame(
     width: usize,
     height: usize,
 ) -> ResultType<HashSet<i32>> {
+    #[cfg(windows)]
+    use crate::platform::windows_video_trace;
     sp.snapshot(|sps| {
         // so that new sub and old sub share the same encoder after switch
         if sps.has_subscribes() {
@@ -1348,7 +1362,11 @@ fn handle_one_frame(
     *first_frame = false;
     #[cfg(target_os = "macos")]
     let encode_started = Instant::now();
+    #[cfg(windows)]
+    let mut encode_trace = windows_video_trace::Timer::new(windows_video_trace::Stage::Encode);
     let encoded = encoder.encode_to_message(frame, ms);
+    #[cfg(windows)]
+    encode_trace.finish();
     #[cfg(all(target_os = "macos", feature = "hwcodec"))]
     if encoded
         .as_ref()
@@ -1373,7 +1391,11 @@ fn handle_one_frame(
                 .map(|r| r.write_message(&msg, width, height));
             #[cfg(target_os = "macos")]
             let enqueue_started = Instant::now();
+            #[cfg(windows)]
+            let mut enqueue_trace = windows_video_trace::Timer::new(windows_video_trace::Stage::Enqueue);
             send_conn_ids = sp.send_video_frame(msg);
+            #[cfg(windows)]
+            enqueue_trace.finish();
             #[cfg(target_os = "macos")]
             {
                 let mut timing = VIDEO_ENCODE_TIMING.lock().unwrap();
